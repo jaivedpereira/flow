@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
@@ -53,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zyon.flow.edit.Border
 import com.zyon.flow.edit.Curve
+import com.zyon.flow.edit.CurveLibrary
 import com.zyon.flow.edit.CurvePoint
 import com.zyon.flow.edit.CurvePreset
 import com.zyon.flow.edit.Curves
@@ -107,6 +111,7 @@ fun CurvesPanel(
             .padding(top = 8.dp, bottom = 8.dp),
     ) {
         // channel chips
+        val builtInNames = remember { CurveLibrary.BuiltIn.mapTo(HashSet()) { it.name } }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -114,13 +119,22 @@ fun CurvesPanel(
             items(CHANNELS, key = { it }) { name ->
                 val idx = CHANNELS.indexOf(name)
                 val selected = idx == channel
+                val channelCurve = when (idx) {
+                    1 -> curves.red
+                    2 -> curves.green
+                    3 -> curves.blue
+                    else -> curves.master
+                }
+                val hasEdit = !channelCurve.isIdentity
                 val tint = when (name) {
                     "R" -> Color(0xFFFF6B6B)
                     "G" -> Color(0xFF7BE495)
                     "B" -> Color(0xFF6BB6FF)
                     else -> FlowCream
                 }
-                Box(
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (selected) FlowElevated else Color.Transparent)
@@ -140,6 +154,14 @@ fun CurvesPanel(
                         color = if (selected) tint else FlowTextDim,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     )
+                    if (hasEdit) {
+                        Box(
+                            modifier = Modifier
+                                .size(4.dp)
+                                .clip(CircleShape)
+                                .background(tint),
+                        )
+                    }
                 }
             }
         }
@@ -167,11 +189,14 @@ fun CurvesPanel(
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item {
-                SmallChip("SAVE SET") { onSavePreset() }
+            item(key = "__save_set") {
+                SmallChip(stringResource(R.string.curves_save_set)) { onSavePreset() }
             }
-            items(presets, key = { it.name }) { preset ->
-                Box(
+            itemsIndexed(presets, key = { idx, p -> "${idx}_${p.name}" }) { _, preset ->
+                val isUserPreset = preset.name !in builtInNames
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(FlowElevated)
@@ -186,6 +211,18 @@ fun CurvesPanel(
                         letterSpacing = 0.6.sp,
                         color = FlowText,
                     )
+                    if (isUserPreset) {
+                        Text(
+                            text = "✕",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 8.sp,
+                            color = FlowTextDim,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { onDeletePreset(preset) }
+                                .padding(horizontal = 2.dp),
+                        )
+                    }
                 }
             }
         }
@@ -196,8 +233,8 @@ fun CurvesPanel(
                 .padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SmallChip("RESET") { commit(Curve()) }
-            SmallChip("RESET ALL") { onChange(Curves()) }
+            SmallChip(stringResource(R.string.curves_reset)) { commit(Curve()) }
+            SmallChip(stringResource(R.string.curves_reset_all)) { onChange(Curves()) }
         }
         Spacer(Modifier.height(6.dp))
     }
@@ -210,8 +247,39 @@ private fun CurveEditor(
     onCommit: (Curve) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var dragIndex by remember { mutableStateOf(-1) }
+    var dragIndex by remember(tint) { mutableIntStateOf(-1) }
     var points by remember(curve) { mutableStateOf(curve.points) }
+    val latestOnCommit by rememberUpdatedState(onCommit)
+
+    fun toNorm(off: Offset, width: Int, height: Int): Pair<Float, Float>? {
+        if (width <= 2 || height <= 2) return null
+        val pad = minOf(width, height) * 0.06f
+        val w = (width - pad * 2f).coerceAtLeast(1f)
+        val h = (height - pad * 2f).coerceAtLeast(1f)
+        val nx = ((off.x - pad) / w).coerceIn(0f, 1f)
+        val ny = (1f - (off.y - pad) / h).coerceIn(0f, 1f)
+        return nx to ny
+    }
+
+    fun startOrPick(px: Float, py: Float) {
+        val list = points.toMutableList()
+        if (list.isEmpty()) return
+        // Prefer grabbing an existing control point if the touch is close to one.
+        var bestIdx = -1
+        var bestDist = Float.MAX_VALUE
+        list.forEachIndexed { idx, p ->
+            val d = kotlin.math.hypot(p.x - px, p.y - py)
+            if (d < 0.09f && d < bestDist) {
+                bestDist = d
+                bestIdx = idx
+            }
+        }
+        if (bestIdx >= 0) {
+            dragIndex = bestIdx
+        } else {
+            dragIndex = -1
+        }
+    }
 
     fun moveTo(x: Float, y: Float) {
         val px = x.coerceIn(0f, 1f)
@@ -244,7 +312,7 @@ private fun CurveEditor(
             }
         }
         points = list
-        onCommit(Curve(list))
+        latestOnCommit(Curve(list))
     }
 
     Box(
@@ -253,15 +321,41 @@ private fun CurveEditor(
             .background(FlowElevated)
             .border(1.dp, FlowLine, RoundedCornerShape(10.dp))
             .pointerInput(Unit) {
+                detectTapGestures(
+                    onDoubleTap = { off ->
+                        val (px, py) = toNorm(off, size.width, size.height) ?: return@detectTapGestures
+                        val list = points.toMutableList()
+                        if (list.size <= 2) return@detectTapGestures
+                        var bestIdx = -1
+                        var bestDist = Float.MAX_VALUE
+                        for (i in 1 until list.lastIndex) {
+                            val d = kotlin.math.hypot(list[i].x - px, list[i].y - py)
+                            if (d < 0.11f && d < bestDist) {
+                                bestDist = d
+                                bestIdx = i
+                            }
+                        }
+                        if (bestIdx in 1 until list.lastIndex) {
+                            list.removeAt(bestIdx)
+                            points = list
+                            latestOnCommit(Curve(list))
+                        }
+                    },
+                )
+            }
+            .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { off ->
-                        dragIndex = -1
-                        moveTo(off.x / size.width, 1f - off.y / size.height)
+                        val (px, py) = toNorm(off, size.width, size.height) ?: return@detectDragGestures
+                        startOrPick(px, py)
+                        moveTo(px, py)
                     },
                     onDrag = { change, _ ->
-                        moveTo(change.position.x / size.width, 1f - change.position.y / size.height)
+                        val (px, py) = toNorm(change.position, size.width, size.height) ?: return@detectDragGestures
+                        moveTo(px, py)
                     },
                     onDragEnd = { dragIndex = -1 },
+                    onDragCancel = { dragIndex = -1 },
                 )
             },
     ) {
@@ -320,10 +414,13 @@ fun BorderPanel(
     modifier: Modifier = Modifier,
     onChange: (Border) -> Unit,
 ) {
+    val latestBorder by rememberUpdatedState(border)
+    val latestOnChange by rememberUpdatedState(onChange)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(max = 250.dp)
+            .verticalScroll(rememberScrollState())
             .padding(top = 10.dp),
     ) {
         Row(
@@ -337,8 +434,12 @@ fun BorderPanel(
                 style = MaterialTheme.typography.labelSmall,
                 fontSize = 9.sp,
                 letterSpacing = 1.2.sp,
-                color = FlowTextDim,
-                modifier = Modifier.width(70.dp),
+                color = if (border.width > 0.001f) FlowCream else FlowTextDim,
+                modifier = Modifier
+                    .width(70.dp)
+                    .pointerInput(Unit) {
+                        detectTapGestures(onDoubleTap = { latestOnChange(latestBorder.copy(width = 0f)) })
+                    },
             )
             androidx.compose.material3.Slider(
                 value = border.width,
@@ -357,7 +458,11 @@ fun BorderPanel(
                 fontSize = 10.sp,
                 color = FlowCream,
                 textAlign = TextAlign.End,
-                modifier = Modifier.width(34.dp),
+                modifier = Modifier
+                    .width(34.dp)
+                    .pointerInput(Unit) {
+                        detectTapGestures(onDoubleTap = { latestOnChange(latestBorder.copy(width = 0f)) })
+                    },
             )
         }
 
@@ -372,8 +477,12 @@ fun BorderPanel(
                 style = MaterialTheme.typography.labelSmall,
                 fontSize = 9.sp,
                 letterSpacing = 1.2.sp,
-                color = FlowTextDim,
-                modifier = Modifier.width(70.dp),
+                color = if (border.rounded > 0.001f) FlowCream else FlowTextDim,
+                modifier = Modifier
+                    .width(70.dp)
+                    .pointerInput(Unit) {
+                        detectTapGestures(onDoubleTap = { latestOnChange(latestBorder.copy(rounded = 0f)) })
+                    },
             )
             androidx.compose.material3.Slider(
                 value = border.rounded,
@@ -392,7 +501,11 @@ fun BorderPanel(
                 fontSize = 10.sp,
                 color = FlowCream,
                 textAlign = TextAlign.End,
-                modifier = Modifier.width(34.dp),
+                modifier = Modifier
+                    .width(34.dp)
+                    .pointerInput(Unit) {
+                        detectTapGestures(onDoubleTap = { latestOnChange(latestBorder.copy(rounded = 0f)) })
+                    },
             )
         }
 
@@ -476,10 +589,18 @@ fun MaskControls(
             color = FlowTextDim,
             modifier = Modifier.width(40.dp),
         )
-        MaskChip(if (useMask) "ON" else "OFF", active = useMask, onClick = onToggleMask)
-        MaskChip(if (brushing) "PAINTING" else "BRUSH", active = brushing, onClick = onToggleBrush)
-        MaskChip("CLEAR", active = false, onClick = onClear)
-        MaskChip("INVERT", active = false, onClick = onInvert)
+        MaskChip(
+            if (useMask) stringResource(R.string.effects_mask_on) else stringResource(R.string.effects_mask_off),
+            active = useMask,
+            onClick = onToggleMask,
+        )
+        MaskChip(
+            if (brushing) stringResource(R.string.effects_painting) else stringResource(R.string.effects_brush),
+            active = brushing,
+            onClick = onToggleBrush,
+        )
+        MaskChip(stringResource(R.string.effects_clear), active = false, onClick = onClear)
+        MaskChip(stringResource(R.string.effects_invert), active = false, onClick = onInvert)
     }
 }
 

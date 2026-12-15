@@ -11,8 +11,8 @@ android {
         applicationId = "com.zyon.flow"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "1.6"
+        versionCode = 20
+        versionName = "1.7"
         vectorDrawables { useSupportLibrary = true }
     }
 

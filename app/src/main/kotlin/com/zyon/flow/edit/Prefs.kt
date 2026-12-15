@@ -14,6 +14,7 @@ object Prefs {
     private const val KEY_ONBOARDED = "onboarded"
     private const val KEY_LAUNCHES = "launches"
     private const val KEY_SHARE_HINTED = "share_hinted"
+    private const val KEY_FAV_CUBES = "fav_cubes"
 
     private fun sp(context: Context) =
         context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
@@ -36,5 +37,15 @@ object Prefs {
 
     fun setShareHinted(context: Context) {
         sp(context).edit().putBoolean(KEY_SHARE_HINTED, true).apply()
+    }
+
+    fun favoriteCubes(context: Context): Set<String> =
+        sp(context).getStringSet(KEY_FAV_CUBES, emptySet())?.toSet() ?: emptySet()
+
+    fun toggleFavoriteCube(context: Context, key: String): Set<String> {
+        val current = favoriteCubes(context)
+        val updated = if (key in current) current - key else current + key
+        sp(context).edit().putStringSet(KEY_FAV_CUBES, HashSet(updated)).apply()
+        return updated
     }
 }

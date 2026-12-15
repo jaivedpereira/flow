@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- home & hero -->
+    <string name="lib_stat_photos">%1$d fotos</string>
+    <string name="lib_stat_recipes">%1$d receitas</string>
+    <string name="lib_stat_favs">%1$d favs</string>
+    <string name="lib_hero_batch">Lote</string>
+    <string name="lib_custom_look">Editada</string>
+
+    <!-- sorting & selection -->
+    <string name="lib_sort_oldest">Mais antigas</string>
+    <string name="lib_sort_favs">Favoritas primeiro</string>
+    <string name="lib_select_done">Concluir</string>
+    <string name="lib_selected_count">%1$d selecionadas</string>
+    <string name="lib_select_all">Todas</string>
+    <string name="lib_select_delete_q">Excluir %1$d fotos selecionadas?</string>
+    <string name="lib_select_album">Adicionar ao álbum</string>
+
+    <!-- project actions -->
+    <string name="lib_action_duplicate">Duplicar projeto</string>
+    <string name="lib_action_favorite">Adicionar às favoritas</string>
+    <string name="lib_action_unfavorite">Remover das favoritas</string>
+    <string name="lib_action_remove_album">Remover do álbum</string>
+    <string name="lib_duplicated_toast">Projeto duplicado</string>
+
+    <!-- albums -->
+    <string name="lib_new_album">Novo álbum</string>
+    <string name="lib_album_photos_count">%1$d fotos</string>
+    <string name="lib_album_delete_q">Excluir álbum \"%1$s\"?</string>
+    <string name="lib_album_delete_body">As fotos continuam na sua biblioteca; apenas o álbum é removido.</string>
+    <string name="lib_album_empty">Nenhuma foto neste álbum ainda. Segure qualquer foto para adicionar aqui.</string>
+
+    <!-- batch -->
+    <string name="lib_batch_step_format">4 · FORMATO E QUALIDADE</string>
+    <string name="lib_batch_step_export">5 · EXPORTAR</string>
+    <string name="lib_batch_failed_count">%1$d falharam</string>
+    <string name="lib_batch_lossless">Sem perda</string>
+    <string name="lib_batch_recipes_tag">RECEITA</string>
+    <string name="lib_batch_projects_tag">PROJETO</string>
+
+    <!-- export sheet -->
+    <string name="lib_format_jpeg_hint">compacto</string>
+    <string name="lib_format_png_hint">sem perda</string>
+    <string name="lib_format_webp_hint">moderno</string>
+    <string name="lib_size_original_hint">sem reduzir</string>
+    <string name="lib_size_max_hint">lado maior</string>
+    <string name="lib_quality_max">Máxima</string>
+    <string name="lib_quality_high">Alta</string>
+    <string name="lib_quality_balanced">Equilibrada</string>
+
+    <!-- about screen -->
+    <string name="lib_about_title">Sobre</string>
+    <string name="lib_about_tagline">editor de fotos open source</string>
+    <string name="lib_about_what_title">O QUE É</string>
+    <string name="lib_about_what_p1">Um editor de fotos para Android, gratuito e sem conta. Abre a foto, aplica looks com cubos de cor 3D, camadas e ajustes de estúdio, e salva direto na galeria.</string>
+    <string name="lib_about_what_p2">Nada sai do aparelho. Não tem login, servidor, telemetria nem assinatura — o app inteiro funciona em modo avião.</string>
+    <string name="lib_about_storage_title">ARMAZENAMENTO E CACHE</string>
+    <string name="lib_storage_projects">Projetos</string>
+    <string name="lib_storage_photos">Cópias importadas</string>
+    <string name="lib_storage_masks">Máscaras de pincel</string>
+    <string name="lib_storage_library">Receitas · Álbuns</string>
+    <string name="lib_storage_cache">Cache temporário</string>
+    <string name="lib_storage_clear_cache">LIMPAR CACHE</string>
+    <string name="lib_storage_cleared">Cache limpo (%1$s liberados)</string>
+    <string name="lib_storage_already_clean">Cache já está limpo</string>
+    <string name="lib_about_tech_title">DETALHES TÉCNICOS</string>
+    <string name="lib_tech_luts_label">LUTs embutidos</string>
+    <string name="lib_tech_luts_val">269 cubos · 17³</string>
+    <string name="lib_tech_pipeline_label">Pipeline</string>
+    <string name="lib_tech_pipeline_val">12 estágios · 100% CPU</string>
+    <string name="lib_tech_layers_label">Camadas</string>
+    <string name="lib_tech_layers_val">cubo, cor, efeito, texto, adesivo</string>
+    <string name="lib_tech_masks_label">Máscaras</string>
+    <string name="lib_tech_masks_val">pincel, linear, radial, luminância, cor</string>
+    <string name="lib_tech_export_label">Exportação</string>
+    <string name="lib_tech_export_val">JPEG · PNG · WebP</string>
+    <string name="lib_tech_network_label">Rede</string>
+    <string name="lib_tech_network_val">nenhuma (sem permissão de internet)</string>
+    <string name="lib_about_tech_note">O render roda em CPU por escolha: funciona igual em qualquer aparelho, sem depender de driver ou versão de GPU.</string>
+    <string name="lib_about_source_label">Código-fonte</string>
+    <string name="lib_about_releases_label">Versões</string>
+    <string name="lib_about_releases_detail">releases · APK direto</string>
+    <string name="lib_about_privacy_title">PRIVACIDADE</string>
+    <string name="lib_about_privacy_body">O app não pede permissão de internet. As fotos que você importa são copiadas para o armazenamento privado do app; o original na galeria nunca é alterado.</string>
+    <string name="lib_about_made_by">feito por jaivedpereira</string>
+
+</resources>

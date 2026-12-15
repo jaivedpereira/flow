@@ -63,6 +63,8 @@ data class Project(
     /** Starred by the user, shown under the Favourites filter. */
     val favorite: Boolean = false,
     val updatedAt: Long,
+    val splitShadow: Float = 0f,
+    val splitHighlight: Float = 0f,
 ) {
     fun toState(): EditState = EditState(
         presetId = presetId,
@@ -93,6 +95,8 @@ data class Project(
             vibrance = vibrance,
             hueShift = hueShift,
         ),
+        splitShadow = splitShadow,
+        splitHighlight = splitHighlight,
         transform = Transform(
             rotation = rotation,
             flipH = flipH,
@@ -110,6 +114,20 @@ data class Project(
     )
 
     fun uri(): Uri = Uri.parse(photoUri)
+
+    /** Compact cube / effect / preset pill shown on library cards. */
+    fun lookTag(): String? {
+        if (!lutKey.isNullOrBlank()) return lutKey.uppercase()
+        val extraCube = runCatching {
+            LayerCodec.decode(layersJson).firstOrNull {
+                it.content == LayerContent.CUBE && !it.lutKey.isNullOrBlank()
+            }?.lutKey
+        }.getOrNull()
+        if (!extraCube.isNullOrBlank()) return extraCube.uppercase()
+        if (effectId != "none") return effectId.uppercase()
+        if (presetId != "original") return presetId.uppercase()
+        return null
+    }
 
     companion object {
         /**
@@ -171,6 +189,8 @@ data class Project(
             layersJson = LayerCodec.encode(state.layers),
             favorite = favoriteOfId(id),
             updatedAt = System.currentTimeMillis(),
+            splitShadow = state.splitShadow,
+            splitHighlight = state.splitHighlight,
         )
     }
 }
@@ -254,14 +274,25 @@ object ProjectStore {
             ?: return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
-            (0 until arr.length()).map { i -> project(arr.getJSONObject(i)) }
+            val seenIds = HashSet<Long>()
+            (0 until arr.length()).map { i ->
+                val p = project(arr.getJSONObject(i))
+                var id = p.id
+                if (id == 0L || !seenIds.add(id)) {
+                    id = System.currentTimeMillis() + i + 1L
+                    while (!seenIds.add(id)) id++
+                    p.copy(id = id)
+                } else {
+                    p
+                }
+            }
         }.getOrDefault(emptyList()).sortedByDescending { it.updatedAt }
     }
 
     private fun project(o: JSONObject): Project = Project(
         id = o.getLong("id"),
         photoUri = o.getString("photoUri"),
-        lutKey = if (o.isNull("lutKey")) null else o.optString("lutKey", null),
+        lutKey = if (o.isNull("lutKey")) null else o.optString("lutKey", "").ifBlank { null },
         lutIntensity = o.optDouble("lutIntensity", 1.0).toFloat(),
         effectId = o.optString("effectId", "none"),
         effectIntensity = o.optDouble("effectIntensity", 1.0).toFloat(),
@@ -275,7 +306,7 @@ object ProjectStore {
         vignette = o.optDouble("vignette", 0.0).toFloat(),
         grain = o.optDouble("grain", 0.0).toFloat(),
         sharpen = o.optDouble("sharpen", 0.0).toFloat(),
-            texture = o.optDouble("texture", 0.0).toFloat(),
+        texture = o.optDouble("texture", 0.0).toFloat(),
         clarity = o.optDouble("clarity", 0.0).toFloat(),
         highlights = o.optDouble("highlights", 0.0).toFloat(),
         shadows = o.optDouble("shadows", 0.0).toFloat(),
@@ -303,6 +334,8 @@ object ProjectStore {
         layersJson = o.optString("layersJson", "[]"),
         favorite = o.optBoolean("favorite", false),
         updatedAt = o.optLong("updatedAt", 0L),
+        splitShadow = o.optDouble("splitShadow", 0.0).toFloat(),
+        splitHighlight = o.optDouble("splitHighlight", 0.0).toFloat(),
     )
 
     fun save(context: Context, projects: List<Project>) {
@@ -354,6 +387,8 @@ object ProjectStore {
                     put("layersJson", p.layersJson)
                     put("favorite", p.favorite)
                     put("updatedAt", p.updatedAt)
+                    put("splitShadow", p.splitShadow.toDouble())
+                    put("splitHighlight", p.splitHighlight.toDouble())
                 },
             )
         }
@@ -363,9 +398,10 @@ object ProjectStore {
 
     fun upsert(context: Context, project: Project): List<Project> {
         val current = load(context)
-        val next = (current.filterNot { it.photoUri == project.photoUri } + project)
+        val next = (current.filterNot { it.id == project.id || it.photoUri == project.photoUri } + project)
             .sortedByDescending { it.updatedAt }
         save(context, next)
+        Project.rememberFavorites(next)
         return next
     }
 
@@ -377,10 +413,34 @@ object ProjectStore {
         return next
     }
 
+    /**
+     * Duplicate an existing project with its own private photo copy and brush mask,
+     * so both versions can be edited or deleted independently.
+     */
+    suspend fun duplicate(context: Context, project: Project): List<Project>? {
+        val copiedUri = PhotoStore.duplicate(context, project.photoUri) ?: return null
+        val current = load(context)
+        var newId = System.currentTimeMillis()
+        while (current.any { it.id == newId }) newId++
+        MaskStore.copy(context, project.id, newId)
+        val copy = project.copy(
+            id = newId,
+            photoUri = copiedUri.toString(),
+            favorite = false,
+            updatedAt = System.currentTimeMillis(),
+        )
+        val next = (current + copy).sortedByDescending { it.updatedAt }
+        save(context, next)
+        Project.rememberFavorites(next)
+        return next
+    }
+
     fun remove(context: Context, id: Long): List<Project> {
         MaskStore.delete(context, id)
+        AlbumStore.pruneProject(context, id)
         val next = load(context).filterNot { it.id == id }
         save(context, next)
+        Project.rememberFavorites(next)
         return next
     }
 }
@@ -433,6 +493,16 @@ object MaskStore {
             mask
         }.getOrNull()
     }
+
+    fun copy(context: Context, fromId: Long, toId: Long) {
+        runCatching {
+            val src = file(context, fromId)
+            if (src.exists()) src.copyTo(file(context, toId), overwrite = true)
+        }
+    }
+
+    fun folderSize(context: Context): Long =
+        dir(context).listFiles()?.sumOf { it.length() } ?: 0L
 
     fun delete(context: Context, id: Long) {
         runCatching { file(context, id).delete() }

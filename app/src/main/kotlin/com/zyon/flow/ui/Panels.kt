@@ -25,12 +25,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import android.graphics.Bitmap
 import com.zyon.flow.edit.ImageOps
@@ -44,6 +49,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zyon.flow.edit.CropRatio
@@ -77,60 +83,131 @@ private fun MiniAction(label: String, enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Compact luminance histogram, drawn as a filled curve. */
+/** Compact RGB + luminance histogram, drawn as overlaid translucent curves. */
 @Composable
 fun Histogram(
     bins: IntArray?,
     /** (shadow fraction, highlight fraction). Null hides the markers. */
     clipping: Pair<Float, Float>? = null,
     modifier: Modifier = Modifier,
+    rgb: RgbHistogram? = null,
 ) {
+    val luma = rgb?.luma ?: bins
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(58.dp)
             .background(FlowElevated, RoundedCornerShape(8.dp))
             .border(1.dp, FlowLine, RoundedCornerShape(8.dp)),
     ) {
-        if (bins != null && bins.isNotEmpty()) {
-            Canvas(Modifier.fillMaxWidth().height(52.dp).padding(6.dp)) {
-                val max = bins.maxOfOrNull { it }?.coerceAtLeast(1) ?: 1
-                val path = Path()
-                path.moveTo(0f, size.height)
-                bins.forEachIndexed { i, v ->
-                    val x = size.width * (i / (bins.size - 1f))
-                    val y = size.height - (v.toFloat() / max) * size.height
-                    path.lineTo(x, y)
+        if (luma != null && luma.isNotEmpty()) {
+            Canvas(Modifier.fillMaxWidth().height(58.dp).padding(6.dp)) {
+                // Subtle quarter-tone guides (25%, 50%, 75%)
+                val guideColor = FlowLine.copy(alpha = 0.45f)
+                for (q in 1..3) {
+                    val gx = size.width * (q / 4f)
+                    drawLine(
+                        color = guideColor,
+                        start = Offset(gx, 0f),
+                        end = Offset(gx, size.height),
+                        strokeWidth = 1f,
+                    )
                 }
-                path.lineTo(size.width, size.height)
-                path.close()
-                drawPath(path, FlowCream.copy(alpha = 0.28f))
-                // outline for definition
-                val line = Path()
-                bins.forEachIndexed { i, v ->
-                    val x = size.width * (i / (bins.size - 1f))
-                    val y = size.height - (v.toFloat() / max) * size.height
-                    if (i == 0) line.moveTo(x, y) else line.lineTo(x, y)
+
+                fun interiorPeak(arr: IntArray): Int {
+                    if (arr.size <= 4) return arr.maxOfOrNull { it } ?: 1
+                    var m = 0
+                    for (i in 2 until arr.size - 2) {
+                        if (arr[i] > m) m = arr[i]
+                    }
+                    return if (m > 0) m else (arr.maxOfOrNull { it } ?: 1)
                 }
-                drawPath(line, FlowCream.copy(alpha = 0.85f), style = Stroke(width = 1.6f))
+
+                fun drawChannel(
+                    arr: IntArray,
+                    peak: Int,
+                    fillColor: Color,
+                    strokeColor: Color,
+                    strokeWidth: Float,
+                ) {
+                    if (arr.size < 2) return
+                    val denom = peak.coerceAtLeast(1).toFloat()
+                    val fillPath = Path()
+                    val linePath = Path()
+                    fillPath.moveTo(0f, size.height)
+                    val lastIdx = (arr.size - 1).toFloat()
+                    for (i in arr.indices) {
+                        val x = size.width * (i / lastIdx)
+                        val norm = (arr[i] / denom).coerceIn(0f, 1f)
+                        val y = size.height - norm * size.height
+                        fillPath.lineTo(x, y)
+                        if (i == 0) linePath.moveTo(x, y) else linePath.lineTo(x, y)
+                    }
+                    fillPath.lineTo(size.width, size.height)
+                    fillPath.close()
+                    drawPath(fillPath, fillColor)
+                    drawPath(linePath, strokeColor, style = Stroke(width = strokeWidth))
+                }
+
+                if (rgb != null) {
+                    val rgbPeak = maxOf(
+                        interiorPeak(rgb.r),
+                        interiorPeak(rgb.g),
+                        interiorPeak(rgb.b),
+                    ).coerceAtLeast(1)
+                    drawChannel(
+                        rgb.r, rgbPeak,
+                        Color(0xFFFF5A5F).copy(alpha = 0.20f),
+                        Color(0xFFFF5A5F).copy(alpha = 0.72f),
+                        1.2f,
+                    )
+                    drawChannel(
+                        rgb.g, rgbPeak,
+                        Color(0xFF4CD97B).copy(alpha = 0.18f),
+                        Color(0xFF4CD97B).copy(alpha = 0.68f),
+                        1.2f,
+                    )
+                    drawChannel(
+                        rgb.b, rgbPeak,
+                        Color(0xFF5AA8FF).copy(alpha = 0.20f),
+                        Color(0xFF5AA8FF).copy(alpha = 0.72f),
+                        1.2f,
+                    )
+                    val lumaPeak = interiorPeak(rgb.luma).coerceAtLeast(1)
+                    drawChannel(
+                        rgb.luma, lumaPeak,
+                        FlowCream.copy(alpha = 0.15f),
+                        FlowCream.copy(alpha = 0.85f),
+                        1.5f,
+                    )
+                } else {
+                    val lumaPeak = interiorPeak(luma).coerceAtLeast(1)
+                    drawChannel(
+                        luma, lumaPeak,
+                        FlowCream.copy(alpha = 0.28f),
+                        FlowCream.copy(alpha = 0.85f),
+                        1.6f,
+                    )
+                }
 
                 // Clipping markers: a red bar on the right when highlights are
                 // blown, a blue bar on the left when shadows are crushed. Width
                 // scales with how much of the frame is affected, so it is a
                 // readout rather than a yes/no light.
-                if (clipping != null) {
-                    val (dark, bright) = clipping
+                val clip = clipping ?: rgb?.let { it.clipDark to it.clipBright }
+                if (clip != null) {
+                    val (dark, bright) = clip
                     if (dark > 0.001f) {
                         drawRect(
-                            color = androidx.compose.ui.graphics.Color(0xFF4A7BD0),
-                            topLeft = androidx.compose.ui.geometry.Offset(0f, 0f),
+                            color = Color(0xFF4A7BD0),
+                            topLeft = Offset(0f, 0f),
                             size = androidx.compose.ui.geometry.Size(size.width * dark.coerceIn(0f, 1f), 3.5f),
                         )
                     }
                     if (bright > 0.001f) {
                         drawRect(
-                            color = androidx.compose.ui.graphics.Color(0xFFE04B4B),
-                            topLeft = androidx.compose.ui.geometry.Offset(size.width * (1f - bright.coerceIn(0f, 1f)), 0f),
+                            color = Color(0xFFE04B4B),
+                            topLeft = Offset(size.width * (1f - bright.coerceIn(0f, 1f)), 0f),
                             size = androidx.compose.ui.geometry.Size(size.width * bright.coerceIn(0f, 1f), 3.5f),
                         )
                     }
@@ -208,18 +285,21 @@ fun CropPanel(
                 .padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ActionChip("ROTATE") {
+            ActionChip(stringResource(R.string.crop_rotate)) {
                 onChange(transform.copy(rotation = (transform.rotation + 90) % 360))
             }
-            ActionChip("MIRROR") {
+            ActionChip(stringResource(R.string.crop_mirror)) {
                 onChange(transform.copy(flipH = !transform.flipH))
             }
-            ActionChip("RESET") {
+            ActionChip(stringResource(R.string.crop_reset)) {
                 onChange(Transform())
             }
         }
 
         Spacer(Modifier.height(12.dp))
+        val latestTransform by rememberUpdatedState(transform)
+        val latestOnChange by rememberUpdatedState(onChange)
+        val straightenActive = kotlin.math.abs(transform.straighten) > 0.05f
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -229,8 +309,12 @@ fun CropPanel(
             Text(
                 text = stringResource(R.string.crop_straighten),
                 style = MaterialTheme.typography.labelSmall,
-                color = FlowTextDim,
-                modifier = Modifier.width(96.dp),
+                color = if (straightenActive) FlowCream else FlowTextDim,
+                modifier = Modifier
+                    .width(96.dp)
+                    .pointerInput(Unit) {
+                        detectTapGestures(onDoubleTap = { latestOnChange(latestTransform.copy(straighten = 0f)) })
+                    },
             )
             androidx.compose.material3.Slider(
                 value = transform.straighten,
@@ -246,9 +330,13 @@ fun CropPanel(
             Text(
                 text = "${transform.straighten.toInt()}°",
                 style = MaterialTheme.typography.labelSmall,
-                color = FlowTextDim,
+                color = if (straightenActive) FlowCream else FlowTextDim,
                 textAlign = TextAlign.End,
-                modifier = Modifier.width(38.dp),
+                modifier = Modifier
+                    .width(38.dp)
+                    .pointerInput(Unit) {
+                        detectTapGestures(onDoubleTap = { latestOnChange(latestTransform.copy(straighten = 0f)) })
+                    },
             )
         }
 
@@ -267,6 +355,8 @@ fun CropPanel(
 
 @Composable
 private fun PerspRow(label: String, value: Float, onChange: (Float) -> Unit) {
+    val latestOnChange by rememberUpdatedState(onChange)
+    val active = kotlin.math.abs(value) > 0.005f
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -276,8 +366,12 @@ private fun PerspRow(label: String, value: Float, onChange: (Float) -> Unit) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = FlowTextDim,
-            modifier = Modifier.width(96.dp),
+            color = if (active) FlowCream else FlowTextDim,
+            modifier = Modifier
+                .width(96.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { latestOnChange(0f) })
+                },
         )
         androidx.compose.material3.Slider(
             value = value,
@@ -293,9 +387,13 @@ private fun PerspRow(label: String, value: Float, onChange: (Float) -> Unit) {
         Text(
             text = (value * 100).toInt().toString(),
             style = MaterialTheme.typography.labelSmall,
-            color = FlowTextDim,
+            color = if (active) FlowCream else FlowTextDim,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(38.dp),
+            modifier = Modifier
+                .width(38.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { latestOnChange(0f) })
+                },
         )
     }
 }
@@ -386,26 +484,61 @@ fun RecipePanel(
                 contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(recipes, key = { it.name }) { recipe ->
+                items(recipes, key = { it.id }) { recipe ->
+                    val summary = recipe.summaryNote()
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.width(92.dp),
+                        modifier = Modifier.width(96.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(72.dp)
+                                .size(width = 92.dp, height = 74.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(FlowElevated)
                                 .border(1.dp, FlowLine, RoundedCornerShape(12.dp))
                                 .clickable { onApply(recipe) },
-                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = recipe.presetId.take(2).uppercase(),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = FlowCream,
-                                fontWeight = FontWeight.Bold,
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .padding(horizontal = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = recipe.badgeText(),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = FlowCream,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                                if (summary.isNotBlank()) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = summary,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 7.sp,
+                                        color = FlowTextDim,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(4.dp)
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.55f))
+                                    .clickable { onDelete(recipe) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "✕",
+                                    color = FlowTextDim,
+                                    fontSize = 9.sp,
+                                )
+                            }
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -413,14 +546,8 @@ fun RecipePanel(
                             style = MaterialTheme.typography.labelSmall,
                             color = FlowText,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
-                        )
-                        Text(
-                            text = stringResource(R.string.recipe_delete_hint),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = FlowTextDim.copy(alpha = 0.6f),
-                            fontSize = 8.sp,
-                            modifier = Modifier.clickable { onDelete(recipe) },
                         )
                     }
                 }
@@ -429,7 +556,46 @@ fun RecipePanel(
     }
 }
 
-/** Build 256-bin luminance histogram from packed ARGB pixels. */
+/** Per-channel R, G, B and luminance 256-bin histogram plus clipping fractions. */
+class RgbHistogram(
+    val r: IntArray,
+    val g: IntArray,
+    val b: IntArray,
+    val luma: IntArray,
+    val clipDark: Float = 0f,
+    val clipBright: Float = 0f,
+)
+
+/** Build 256-bin R, G, B + luminance histogram and clipping stats in a single pass. */
+fun rgbHistogramOf(pixels: IntArray): RgbHistogram {
+    val rBins = IntArray(256)
+    val gBins = IntArray(256)
+    val bBins = IntArray(256)
+    val lumaBins = IntArray(256)
+    var dark = 0
+    var bright = 0
+    for (p in pixels) {
+        val r = (p shr 16) and 0xFF
+        val g = (p shr 8) and 0xFF
+        val b = p and 0xFF
+        rBins[r]++
+        gBins[g]++
+        bBins[b]++
+        val lum = ((r * 299 + g * 587 + b * 114) / 1000).coerceIn(0, 255)
+        lumaBins[lum]++
+        if (r <= 3 && g <= 3 && b <= 3) dark++
+        if (r >= 252 && g >= 252 && b >= 252) bright++
+    }
+    val n = pixels.size.toFloat().coerceAtLeast(1f)
+    return RgbHistogram(
+        r = rBins,
+        g = gBins,
+        b = bBins,
+        luma = lumaBins,
+        clipDark = dark / n,
+        clipBright = bright / n,
+    )
+}
 
 /** Fraction of pixels crushed to black or blown to white, 0..1 each. */
 fun clippingOf(src: Bitmap, maxDim: Int = 200): Pair<Float, Float> {
@@ -438,6 +604,7 @@ fun clippingOf(src: Bitmap, maxDim: Int = 200): Pair<Float, Float> {
     val h = small.height
     val px = IntArray(w * h)
     small.getPixels(px, 0, w, 0, 0, w, h)
+    if (small !== src) small.recycle()
     var dark = 0
     var bright = 0
     for (p in px) {

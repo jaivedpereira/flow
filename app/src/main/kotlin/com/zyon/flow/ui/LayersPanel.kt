@@ -15,6 +15,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,14 +36,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,6 +81,7 @@ fun LayersPanel(
     onToggleLock: (Long) -> Unit,
     onMove: (Long, Boolean) -> Unit,
     onDelete: (Long) -> Unit,
+    onOpacityChange: (Long, Float) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     // drawn top of stack first
@@ -125,19 +131,21 @@ fun LayersPanel(
 
         // ---- user layers, top first
         stack.forEachIndexed { index, layer ->
+            val isSelected = layer.id == state.selectedLayerId
             LayerRow(
                 layer = layer,
                 thumb = thumbs[layer.id],
-                selected = layer.id == state.selectedLayerId,
+                selected = isSelected,
                 isTop = index == 0,
                 isBottom = index == stack.lastIndex,
-                onClick = { onSelect(if (layer.id == state.selectedLayerId) null else layer.id) },
+                onClick = { onSelect(if (isSelected) null else layer.id) },
                 onPickContent = { onPickContent(layer) },
                 onToggleVisible = { onToggleVisible(layer.id) },
                 onToggleLock = { onToggleLock(layer.id) },
                 onUp = { onMove(layer.id, true) },
                 onDown = { onMove(layer.id, false) },
                 onDelete = { onDelete(layer.id) },
+                onOpacityChange = { v -> onOpacityChange(layer.id, v) },
             )
         }
 
@@ -241,8 +249,9 @@ private fun LayerRow(
     onUp: () -> Unit,
     onDown: () -> Unit,
     onDelete: () -> Unit,
+    onOpacityChange: (Float) -> Unit,
 ) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 3.dp)
@@ -252,92 +261,142 @@ private fun LayerRow(
                 rimAlpha = if (selected) 0.42f else 0.18f,
             )
             // An empty layer has nothing to select, so a tap on it opens the
-            // picker instead of silently doing nothing.
+            // picker; a filled layer selects/deselects so the user can edit it
+            // in the tabs or fade its opacity right here.
             .clickable(onClick = if (layer.content == LayerContent.EMPTY) onPickContent else onClick)
             .padding(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(THUMB)
-                .clip(RoundedCornerShape(7.dp))
-                .background(FlowBlack)
-                // Tapping the thumbnail is the obvious way to say what a layer
-                // holds; the eye and lock sit on top with their own targets.
-                .clickable(onClick = onPickContent),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (thumb != null) {
-                Image(
-                    bitmap = thumb.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                    alpha = if (layer.visible) 1f else 0.30f,
-                )
-            }
-            // eye
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(2.dp)
-                    .size(17.dp)
-                    .clip(CircleShape)
-                    .background(FlowBlack.copy(alpha = 0.66f))
-                    .clickable(onClick = onToggleVisible),
-                contentAlignment = Alignment.Center,
+                    .size(THUMB)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(FlowBlack)
+                    // Tapping the thumbnail changes what the layer holds;
+                    // the eye and lock sit on top with their own targets.
+                    .clickable(onClick = onPickContent),
             ) {
-                EyeGlyph(
-                    open = layer.visible,
-                    tint = if (layer.visible) FlowCream else FlowTextDim,
+                if (thumb != null) {
+                    Image(
+                        bitmap = thumb.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                        alpha = if (layer.visible) 1f else 0.30f,
+                    )
+                }
+                // eye
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(2.dp)
+                        .size(17.dp)
+                        .clip(CircleShape)
+                        .background(FlowBlack.copy(alpha = 0.66f))
+                        .clickable(onClick = onToggleVisible),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EyeGlyph(
+                        open = layer.visible,
+                        tint = if (layer.visible) FlowCream else FlowTextDim,
+                    )
+                }
+                // lock
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(2.dp)
+                        .size(17.dp)
+                        .clip(CircleShape)
+                        .background(FlowBlack.copy(alpha = 0.66f))
+                        .clickable(onClick = onToggleLock),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LockGlyph(tint = if (layer.locked) FlowCream else FlowTextDim.copy(alpha = 0.65f))
+                }
+            }
+
+            Spacer(Modifier.width(10.dp))
+
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = layer.displayName,
+                    color = if (layer.visible) FlowText else FlowTextDim,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val subtitle = when {
+                    layer.content == LayerContent.EMPTY -> stringResource(R.string.layers_tap_to_fill)
+                    layer.content.isAdjustment && layer.opacity < 0.995f ->
+                        "${layer.content.label.uppercase()} · ${(layer.opacity * 100).toInt()}%"
+                    else -> layer.content.label.uppercase()
+                }
+                Text(
+                    text = subtitle,
+                    color = FlowCream.copy(alpha = 0.65f),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 8.sp,
+                    letterSpacing = 0.5.sp,
                 )
             }
-            // lock
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(2.dp)
-                    .size(17.dp)
-                    .clip(CircleShape)
-                    .background(FlowBlack.copy(alpha = 0.66f))
-                    .clickable(onClick = onToggleLock),
-                contentAlignment = Alignment.Center,
-            ) {
-                LockGlyph(tint = if (layer.locked) FlowCream else FlowTextDim.copy(alpha = 0.65f))
+
+            if (!layer.locked) {
+                IconSquare(if (isTop) null else "↑", onUp)
+                IconSquare(if (isBottom) null else "↓", onDown)
+                BinSquare(onDelete)
             }
         }
 
-        Spacer(Modifier.width(10.dp))
-
-        Column(
-            Modifier
-                .weight(1f)
-                .clickable(onClick = onPickContent),
-        ) {
-            Text(
-                text = layer.displayName,
-                color = if (layer.visible) FlowText else FlowTextDim,
-                style = MaterialTheme.typography.labelMedium,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = if (layer.content == LayerContent.EMPTY) {
-                    stringResource(R.string.layers_tap_to_fill)
-                } else {
-                    layer.content.label.uppercase()
-                },
-                color = FlowCream.copy(alpha = 0.65f),
-                style = MaterialTheme.typography.labelSmall,
-                fontSize = 8.sp,
-                letterSpacing = 0.5.sp,
-            )
-        }
-
-        if (!layer.locked) {
-            IconSquare(if (isTop) null else "↑", onUp)
-            IconSquare(if (isBottom) null else "↓", onDown)
-            BinSquare(onDelete)
+        // Inline opacity slider for the selected adjustment layer (Cube, Colour, Effect).
+        if (selected && layer.content.isAdjustment && !layer.locked) {
+            val latestOnOpacity by rememberUpdatedState(onOpacityChange)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, end = 4.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.layers_opacity),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 8.sp,
+                    letterSpacing = 1.sp,
+                    color = FlowTextDim,
+                    modifier = Modifier
+                        .width(62.dp)
+                        .pointerInput(Unit) {
+                            detectTapGestures(onDoubleTap = { latestOnOpacity(1f) })
+                        },
+                )
+                androidx.compose.material3.Slider(
+                    value = layer.opacity.coerceIn(0f, 1f),
+                    onValueChange = onOpacityChange,
+                    valueRange = 0f..1f,
+                    colors = androidx.compose.material3.SliderDefaults.colors(
+                        thumbColor = FlowCream,
+                        activeTrackColor = FlowCream.copy(alpha = 0.85f),
+                        inactiveTrackColor = FlowLine,
+                    ),
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "${(layer.opacity * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 9.sp,
+                    color = FlowCream,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier
+                        .width(34.dp)
+                        .pointerInput(Unit) {
+                            detectTapGestures(onDoubleTap = { latestOnOpacity(1f) })
+                        },
+                )
+            }
         }
     }
 }

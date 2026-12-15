@@ -1,21 +1,23 @@
 /**
- * Flow — about.
+ * Flow — about & local storage summary.
  *
- * What the app is, what it is built from, and where the source lives. The version
- * is read from the package at runtime rather than typed here, so it can never
- * drift from the actual build.
+ * What the app is, local storage & cache controls, technical details, and source
+ * links. Version is read from PackageManager at runtime so it never drifts.
  */
 
 package com.zyon.flow.ui
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,40 +32,64 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zyon.flow.R
+import com.zyon.flow.edit.AlbumStore
+import com.zyon.flow.edit.MaskStore
+import com.zyon.flow.edit.PhotoStore
+import com.zyon.flow.edit.ProjectStore
+import com.zyon.flow.edit.RecipeStore
 import com.zyon.flow.ui.theme.FlowAccent
 import com.zyon.flow.ui.theme.FlowBlack
 import com.zyon.flow.ui.theme.FlowCream
 import com.zyon.flow.ui.theme.FlowElevated
 import com.zyon.flow.ui.theme.FlowLine
-import com.zyon.flow.ui.theme.FlowRaised
 import com.zyon.flow.ui.theme.FlowSurface
 import com.zyon.flow.ui.theme.FlowText
 import com.zyon.flow.ui.theme.FlowTextDim
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
 
 private const val REPO_URL = "https://github.com/jaivedpereira/flow"
 private const val RELEASES_URL = "https://github.com/jaivedpereira/flow/releases"
 
+private data class StorageSummary(
+    val projectsCount: Int = 0,
+    val photosBytes: Long = 0L,
+    val masksBytes: Long = 0L,
+    val recipesCount: Int = 0,
+    val albumsCount: Int = 0,
+    val cacheBytes: Long = 0L,
+)
+
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
-    // read from the package, so the number cannot disagree with the build
     val version = remember {
         runCatching {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            val code = if (android.os.Build.VERSION.SDK_INT >= 28) {
+            val code = if (Build.VERSION.SDK_INT >= 28) {
                 info.longVersionCode.toInt()
             } else {
                 @Suppress("DEPRECATION")
@@ -72,6 +98,15 @@ fun AboutScreen(onBack: () -> Unit) {
             "${info.versionName}  ·  build $code"
         }.getOrDefault("—")
     }
+
+    var storage by remember { mutableStateOf(StorageSummary()) }
+    var cacheMsg by remember { mutableStateOf<String?>(null) }
+
+    suspend fun refreshStorage() {
+        storage = withContext(Dispatchers.IO) { readStorageSummary(context) }
+    }
+
+    LaunchedEffect(Unit) { refreshStorage() }
 
     fun open(url: String) {
         runCatching {
@@ -106,7 +141,7 @@ fun AboutScreen(onBack: () -> Unit) {
             }
             Spacer(Modifier.width(12.dp))
             Text(
-                text = "Sobre",
+                text = stringResource(R.string.lib_about_title),
                 color = FlowText,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -122,6 +157,22 @@ fun AboutScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(14.dp))
             BrandBlock(version)
             Spacer(Modifier.height(22.dp))
+            StorageBlock(
+                summary = storage,
+                statusMessage = cacheMsg,
+                onClearCache = {
+                    scope.launch {
+                        val freed = withContext(Dispatchers.IO) { cleanCacheAndOrphans(context) }
+                        refreshStorage()
+                        cacheMsg = if (freed > 0L) {
+                            context.getString(R.string.lib_storage_cleared, formatBytes(freed))
+                        } else {
+                            context.getString(R.string.lib_storage_already_clean)
+                        }
+                    }
+                },
+            )
+            Spacer(Modifier.height(18.dp))
             WhatItIs()
             Spacer(Modifier.height(18.dp))
             TechnicalBlock()
@@ -144,13 +195,12 @@ fun AboutScreen(onBack: () -> Unit) {
 @Composable
 private fun BrandBlock(version: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-        // the mark: the real launcher icon, on the same #06050A background it ships
-        // with, so About and the home screen icon are the same object
         Box(
             modifier = Modifier
                 .size(64.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color(0xFF06050A)),
+                .background(Color(0xFF06050A))
+                .border(1.dp, FlowLine, RoundedCornerShape(18.dp)),
             contentAlignment = Alignment.Center,
         ) {
             CubeMark(Color(0xFF06050A))
@@ -164,7 +214,7 @@ private fun BrandBlock(version: String) {
             letterSpacing = 1.sp,
         )
         Text(
-            text = "editor de fotos open source",
+            text = stringResource(R.string.lib_about_tagline),
             color = FlowTextDim,
             fontSize = 9.sp,
             letterSpacing = 1.6.sp,
@@ -172,7 +222,7 @@ private fun BrandBlock(version: String) {
         Spacer(Modifier.height(8.dp))
         Text(
             text = version,
-            color = FlowTextDim.copy(alpha = 0.75f),
+            color = FlowTextDim.copy(alpha = 0.78f),
             fontSize = 10.sp,
             letterSpacing = 0.5.sp,
         )
@@ -180,21 +230,68 @@ private fun BrandBlock(version: String) {
 }
 
 @Composable
+private fun StorageBlock(
+    summary: StorageSummary,
+    statusMessage: String?,
+    onClearCache: () -> Unit,
+) {
+    Card {
+        SectionLabel(stringResource(R.string.lib_about_storage_title))
+
+        TechRow(stringResource(R.string.lib_storage_projects), "${summary.projectsCount}")
+        TechRow(stringResource(R.string.lib_storage_photos), formatBytes(summary.photosBytes))
+        TechRow(stringResource(R.string.lib_storage_masks), formatBytes(summary.masksBytes))
+        TechRow(
+            stringResource(R.string.lib_storage_library),
+            "${summary.recipesCount} · ${summary.albumsCount}",
+        )
+        TechRow(stringResource(R.string.lib_storage_cache), formatBytes(summary.cacheBytes))
+
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = statusMessage ?: "",
+                color = FlowCream.copy(alpha = 0.85f),
+                fontSize = 9.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(FlowElevated)
+                    .border(1.dp, FlowCream.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                    .clickable(onClick = onClearCache)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.lib_storage_clear_cache),
+                    color = FlowCream,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.8.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun WhatItIs() {
     Card {
-        SectionLabel("O QUE É")
+        SectionLabel(stringResource(R.string.lib_about_what_title))
         Text(
-            text = "Um editor de fotos para Android, gratuito e sem conta. " +
-                "Abre a foto, aplica um look com cubos de cor, camadas e ajustes, " +
-                "e salva de volta na galeria.",
+            text = stringResource(R.string.lib_about_what_p1),
             color = FlowText,
             fontSize = 12.sp,
             lineHeight = 18.sp,
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "Nada sai do aparelho. Não tem login, servidor, telemetria " +
-                "nem assinatura — o app inteiro funciona em modo avião.",
+            text = stringResource(R.string.lib_about_what_p2),
             color = FlowTextDim,
             fontSize = 11.sp,
             lineHeight = 16.sp,
@@ -205,22 +302,39 @@ private fun WhatItIs() {
 @Composable
 private fun TechnicalBlock() {
     Card {
-        SectionLabel("DETALHES TÉCNICOS")
+        SectionLabel(stringResource(R.string.lib_about_tech_title))
 
         TechRow("Kotlin", "2.4")
         TechRow("Jetpack Compose", "Material 3")
         TechRow("minSdk · targetSdk", "26 · 36")
-        TechRow("LUTs embutidos", "269 cubos · 17³")
-        TechRow("Pipeline", "12 estágios")
-        TechRow("Camadas", "cubo, cor, efeito, texto, adesivo")
-        TechRow("Máscaras", "pincel, linear, radial, luminância, cor")
-        TechRow("Exportação", "JPEG · PNG · WebP")
-        TechRow("Rede", "nenhuma")
+        TechRow(
+            stringResource(R.string.lib_tech_luts_label),
+            stringResource(R.string.lib_tech_luts_val),
+        )
+        TechRow(
+            stringResource(R.string.lib_tech_pipeline_label),
+            stringResource(R.string.lib_tech_pipeline_val),
+        )
+        TechRow(
+            stringResource(R.string.lib_tech_layers_label),
+            stringResource(R.string.lib_tech_layers_val),
+        )
+        TechRow(
+            stringResource(R.string.lib_tech_masks_label),
+            stringResource(R.string.lib_tech_masks_val),
+        )
+        TechRow(
+            stringResource(R.string.lib_tech_export_label),
+            stringResource(R.string.lib_tech_export_val),
+        )
+        TechRow(
+            stringResource(R.string.lib_tech_network_label),
+            stringResource(R.string.lib_tech_network_val),
+        )
 
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "O render roda em CPU, por escolha: funciona igual em qualquer " +
-                "aparelho, sem depender de driver ou versão de GPU.",
+            text = stringResource(R.string.lib_about_tech_note),
             color = FlowTextDim,
             fontSize = 10.sp,
             lineHeight = 15.sp,
@@ -255,13 +369,13 @@ private fun TechRow(label: String, value: String) {
 private fun LinksBlock(onRepo: () -> Unit, onReleases: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LinkRow(
-            label = "Código-fonte",
+            label = stringResource(R.string.lib_about_source_label),
             detail = "github.com/jaivedpereira/flow",
             onClick = onRepo,
         )
         LinkRow(
-            label = "Versões",
-            detail = "releases · APK direto",
+            label = stringResource(R.string.lib_about_releases_label),
+            detail = stringResource(R.string.lib_about_releases_detail),
             onClick = onReleases,
         )
     }
@@ -300,11 +414,9 @@ private fun LinkRow(label: String, detail: String, onClick: () -> Unit) {
 @Composable
 private fun PrivacyBlock() {
     Card {
-        SectionLabel("PRIVACIDADE")
+        SectionLabel(stringResource(R.string.lib_about_privacy_title))
         Text(
-            text = "O app não pede permissão de internet. As fotos que você importa " +
-                "são copiadas para o armazenamento privado do app; o original na " +
-                "galeria nunca é alterado.",
+            text = stringResource(R.string.lib_about_privacy_body),
             color = FlowText,
             fontSize = 11.sp,
             lineHeight = 16.sp,
@@ -323,17 +435,67 @@ private fun Credits() {
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "feito por jaivedpereira",
+            text = stringResource(R.string.lib_about_made_by),
             color = FlowTextDim.copy(alpha = 0.6f),
             fontSize = 9.sp,
         )
     }
 }
 
+// ---------------------------------------------------------------- storage helpers
+
+private fun readStorageSummary(context: Context): StorageSummary {
+    val projects = ProjectStore.load(context)
+    return StorageSummary(
+        projectsCount = projects.size,
+        photosBytes = PhotoStore.folderSize(context),
+        masksBytes = MaskStore.folderSize(context),
+        recipesCount = RecipeStore.load(context).size,
+        albumsCount = AlbumStore.load(context).size,
+        cacheBytes = dirSize(context.cacheDir),
+    )
+}
+
+private fun cleanCacheAndOrphans(context: Context): Long {
+    var freed = clearDir(context.cacheDir)
+    val activeUris = ProjectStore.load(context).map { it.photoUri }.toSet()
+    freed += PhotoStore.purgeOrphans(context, activeUris)
+    return freed
+}
+
+private fun dirSize(file: File?): Long {
+    if (file == null || !file.exists()) return 0L
+    if (file.isFile) return file.length()
+    return file.listFiles()?.sumOf { dirSize(it) } ?: 0L
+}
+
+private fun clearDir(dir: File?): Long {
+    if (dir == null || !dir.exists()) return 0L
+    var freed = 0L
+    dir.listFiles()?.forEach { child ->
+        if (child.isDirectory) {
+            freed += clearDir(child)
+            runCatching { child.delete() }
+        } else {
+            val len = child.length()
+            if (runCatching { child.delete() }.getOrDefault(false)) freed += len
+        }
+    }
+    return freed
+}
+
+private fun formatBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 B"
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) return String.format(Locale.US, "%.0f KB", kb.coerceAtLeast(1.0))
+    val mb = kb / 1024.0
+    return String.format(Locale.US, "%.1f MB", mb)
+}
+
 // ---------------------------------------------------------------- atoms
 
 @Composable
-private fun Card(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+private fun Card(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -362,17 +524,13 @@ private fun SectionLabel(text: String) {
  *
  * Same geometry as res/drawable/ic_launcher_foreground.xml: an isometric cube with
  * two dark faces, five LUT gradient bands across the top face, and a hairline rim
- * in #786060. Drawn rather than shipped as a bitmap so it stays crisp at any size
- * and there is only one source of truth for the shape.
+ * in #786060.
  */
 @Composable
 private fun CubeMark(@Suppress("UNUSED_PARAMETER") tint: Color) {
     androidx.compose.foundation.Canvas(Modifier.size(30.dp)) {
         val s = size.minDimension
-        // the vector uses a 108x108 viewport; scale from that so the numbers below
-        // match the drawable exactly
         val u = s / 108f
-        fun p(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x * u, y * u)
 
         fun poly(vararg pts: Pair<Float, Float>): androidx.compose.ui.graphics.Path =
             androidx.compose.ui.graphics.Path().apply {

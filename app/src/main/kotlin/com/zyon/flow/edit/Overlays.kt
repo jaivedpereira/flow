@@ -35,8 +35,9 @@ data class TextLayer(
     val shadow: Boolean = true,
     val rotation: Float = 0f,
     val visible: Boolean = true,
+    val opacity: Float = 1f,
 ) {
-    fun isBlank(): Boolean = text.isBlank() || !visible
+    fun isBlank(): Boolean = text.isBlank() || !visible || opacity <= 0.004f
 }
 
 data class StickerLayer(
@@ -47,6 +48,7 @@ data class StickerLayer(
     val size: Float = 0.14f,
     val rotation: Float = 0f,
     val visible: Boolean = true,
+    val opacity: Float = 1f,
 )
 
 /** Everything drawn above the photo. */
@@ -55,7 +57,7 @@ data class Overlays(
     val stickers: List<StickerLayer> = emptyList(),
 ) {
     val isEmpty: Boolean
-        get() = texts.none { !it.isBlank() } && stickers.none { it.visible }
+        get() = texts.none { !it.isBlank() } && stickers.none { it.visible && it.opacity > 0.004f }
 
     /**
      * @param customTypeface resolves a stored font file name to a Typeface.
@@ -65,17 +67,19 @@ data class Overlays(
         src: Bitmap,
         customTypeface: ((String?, Boolean) -> Typeface?)? = null,
     ): Bitmap {
-        if (isEmpty) return src
+        if (isEmpty || src.width <= 0 || src.height <= 0) return src
         val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         canvas.drawBitmap(src, 0f, 0f, null)
 
         val short = minOf(src.width, src.height).toFloat()
 
-        stickers.filter { it.visible }.forEach { s ->
+        stickers.filter { it.visible && it.opacity > 0.004f && it.size > 0f }.forEach { s ->
+            val alpha = (s.opacity.coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                textSize = s.size * short
+                textSize = (s.size * short).coerceAtLeast(1f)
                 textAlign = Paint.Align.CENTER
+                this.alpha = alpha
             }
             canvas.save()
             canvas.rotate(s.rotation, s.x * src.width, s.y * src.height)
@@ -89,10 +93,14 @@ data class Overlays(
             canvas.restore()
         }
 
-        texts.filter { !it.isBlank() }.forEach { t ->
+        texts.filter { !it.isBlank() && it.size > 0f }.forEach { t ->
+            val op = t.opacity.coerceIn(0f, 1f)
+            val baseAlpha = Color.alpha(t.color)
+            val finalAlpha = (baseAlpha * op).toInt().coerceIn(0, 255)
+            val textPx = (t.size * short).coerceAtLeast(1f)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = t.color
-                textSize = t.size * short
+                color = Color.argb(finalAlpha, Color.red(t.color), Color.green(t.color), Color.blue(t.color))
+                textSize = textPx
                 textAlign = Paint.Align.CENTER
                 typeface = customTypeface?.invoke(t.fontFile, t.bold)
                     ?: Typeface.create(
@@ -101,13 +109,28 @@ data class Overlays(
                     )
                 letterSpacing = t.letterSpacing
                 if (t.shadow) {
-                    setShadowLayer(max(2f, t.size * short * 0.06f), 0f, t.size * short * 0.02f,
-                        Color.argb(150, 0, 0, 0))
+                    setShadowLayer(
+                        max(2f, textPx * 0.06f),
+                        0f,
+                        textPx * 0.02f,
+                        Color.argb((150 * op).toInt().coerceIn(0, 255), 0, 0, 0),
+                    )
                 }
             }
+            val cx = t.x * src.width
+            val cy = t.y * src.height
+            val lines = t.text.split('\n')
             canvas.save()
-            canvas.rotate(t.rotation, t.x * src.width, t.y * src.height)
-            canvas.drawText(t.text, t.x * src.width, t.y * src.height, paint)
+            canvas.rotate(t.rotation, cx, cy)
+            if (lines.size == 1) {
+                canvas.drawText(t.text, cx, cy, paint)
+            } else {
+                val lineHeight = paint.fontSpacing
+                val totalOffset = (lines.size - 1) * lineHeight * 0.5f
+                lines.forEachIndexed { idx, line ->
+                    canvas.drawText(line, cx, cy - totalOffset + idx * lineHeight, paint)
+                }
+            }
             canvas.restore()
         }
 

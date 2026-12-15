@@ -12,6 +12,7 @@
 package com.zyon.flow.edit
 
 import android.graphics.Bitmap
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 data class Spot(
@@ -39,7 +40,7 @@ object SpotRemoval {
      * overlapping spots do not feed on each other.
      */
     fun apply(src: Bitmap, spots: List<Spot>): Bitmap {
-        if (spots.isEmpty()) return src
+        if (spots.isEmpty() || src.width <= 0 || src.height <= 0) return src
         val w = src.width
         val h = src.height
         val px = IntArray(w * h)
@@ -52,28 +53,30 @@ object SpotRemoval {
             val cx = spot.x * w
             val cy = spot.y * h
             val r = (spot.radius * short).coerceAtLeast(2f)
-            val sx = cx + spot.offsetX * w
-            val sy = cy + spot.offsetY * h
+            val offX = spot.offsetX * w
+            val offY = spot.offsetY * h
             val r2 = r * r
 
-            val x0 = (cx - r).toInt().coerceAtLeast(0)
-            val x1 = (cx + r).toInt().coerceAtMost(w - 1)
-            val y0 = (cy - r).toInt().coerceAtLeast(0)
-            val y1 = (cy + r).toInt().coerceAtMost(h - 1)
+            val x0 = kotlin.math.floor((cx - r).toDouble()).toInt().coerceAtLeast(0)
+            val x1 = kotlin.math.ceil((cx + r).toDouble()).toInt().coerceAtMost(w - 1)
+            val y0 = kotlin.math.floor((cy - r).toDouble()).toInt().coerceAtLeast(0)
+            val y1 = kotlin.math.ceil((cy + r).toDouble()).toInt().coerceAtMost(h - 1)
 
             for (y in y0..y1) {
+                val dy = (y + 0.5f) - cy
+                val dy2 = dy * dy
                 for (x in x0..x1) {
-                    val dx = x - cx
-                    val dy = y - cy
-                    val d2 = dx * dx + dy * dy
-                    if (d2 > r2) continue
+                    val dx = (x + 0.5f) - cx
+                    val d2 = dx * dx + dy2
+                    if (d2 >= r2) continue
 
-                    // cosine falloff: 1 in the middle, 0 at the rim
+                    // Raised-cosine (Hann) falloff: C1 smooth at both centre and rim
+                    // so patches blend seamlessly without a visible ring.
                     val d = sqrt(d2)
-                    val a = kotlin.math.cos((d / r) * (Math.PI.toFloat() / 2f)).coerceIn(0f, 1f)
+                    val a = (0.5f * (1f + kotlin.math.cos((d / r) * Math.PI.toFloat()))).coerceIn(0f, 1f)
 
-                    val tx = (x + (sx - cx)).toInt().coerceIn(0, w - 1)
-                    val ty = (y + (sy - cy)).toInt().coerceIn(0, h - 1)
+                    val tx = (x + offX).roundToInt().coerceIn(0, w - 1)
+                    val ty = (y + offY).roundToInt().coerceIn(0, h - 1)
 
                     val from = px[ty * w + tx]
                     val to = out[y * w + x]
@@ -85,9 +88,9 @@ object SpotRemoval {
                     val tg = (to shr 8) and 0xFF
                     val tb = to and 0xFF
 
-                    val nr = (tr + (fr - tr) * a).toInt().coerceIn(0, 255)
-                    val ng = (tg + (fg - tg) * a).toInt().coerceIn(0, 255)
-                    val nb = (tb + (fb - tb) * a).toInt().coerceIn(0, 255)
+                    val nr = (tr + (fr - tr) * a).roundToInt().coerceIn(0, 255)
+                    val ng = (tg + (fg - tg) * a).roundToInt().coerceIn(0, 255)
+                    val nb = (tb + (fb - tb) * a).roundToInt().coerceIn(0, 255)
 
                     out[y * w + x] = (to and 0xFF000000.toInt()) or (nr shl 16) or (ng shl 8) or nb
                 }

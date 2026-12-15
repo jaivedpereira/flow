@@ -85,7 +85,8 @@ class MaskData(
         val dx = x1 - x0
         val dy = y1 - y0
         val dist = kotlin.math.sqrt(dx * dx + dy * dy)
-        val steps = (dist / (radius * 0.4f)).toInt().coerceIn(1, 64)
+        val stepSize = (radius * 0.4f).coerceAtLeast(0.002f)
+        val steps = (dist / stepSize).toInt().coerceIn(1, 64)
         for (s in 0..steps) {
             val t = s.toFloat() / steps
             paint(x0 + dx * t, y0 + dy * t, radius, erase = erase)
@@ -144,9 +145,10 @@ fun blendWithMask(
     amount: Float,
 ): Bitmap {
     if (base.width != target.width || base.height != target.height) return target
-    if (mask == null) {
-        if (amount >= 0.999f) return target
-    }
+    if (base.width <= 0 || base.height <= 0) return base
+    val amt = amount.coerceIn(0f, 1f)
+    if (amt <= 0.001f) return base
+    if (mask == null && amt >= 0.999f) return target
     val w = base.width
     val h = base.height
     val a = IntArray(w * h)
@@ -165,18 +167,18 @@ fun blendWithMask(
             val br = (pb shr 16) and 0xFF
             val bg = (pb shr 8) and 0xFF
             val bb = pb and 0xFF
-            val r = (ar + (br - ar) * amount).toInt().coerceIn(0, 255)
-            val g = (ag + (bg - ag) * amount).toInt().coerceIn(0, 255)
-            val bl = (ab + (bb - ab) * amount).toInt().coerceIn(0, 255)
-            out[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or bl
+            val r = (ar + (br - ar) * amt + 0.5f).toInt().coerceIn(0, 255)
+            val g = (ag + (bg - ag) * amt + 0.5f).toInt().coerceIn(0, 255)
+            val bl = (ab + (bb - ab) * amt + 0.5f).toInt().coerceIn(0, 255)
+            out[i] = (pa and 0xFF000000.toInt()) or (r shl 16) or (g shl 8) or bl
         }
     } else {
         for (y in 0 until h) {
-            val ny = y.toFloat() / h
+            val ny = (y + 0.5f) / h
             val row = y * w
             for (x in 0 until w) {
                 val i = row + x
-                val wgt = (mask.sample(x.toFloat() / w, ny) * amount).coerceIn(0f, 1f)
+                val wgt = (mask.sample((x + 0.5f) / w, ny) * amt).coerceIn(0f, 1f)
                 if (wgt <= 0.002f) {
                     out[i] = a[i]
                     continue
@@ -189,10 +191,10 @@ fun blendWithMask(
                 val br = (pb shr 16) and 0xFF
                 val bg = (pb shr 8) and 0xFF
                 val bb = pb and 0xFF
-                val r = (ar + (br - ar) * wgt).toInt().coerceIn(0, 255)
-                val g = (ag + (bg - ag) * wgt).toInt().coerceIn(0, 255)
-                val bl = (ab + (bb - ab) * wgt).toInt().coerceIn(0, 255)
-                out[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or bl
+                val r = (ar + (br - ar) * wgt + 0.5f).toInt().coerceIn(0, 255)
+                val g = (ag + (bg - ag) * wgt + 0.5f).toInt().coerceIn(0, 255)
+                val bl = (ab + (bb - ab) * wgt + 0.5f).toInt().coerceIn(0, 255)
+                out[i] = (pa and 0xFF000000.toInt()) or (r shl 16) or (g shl 8) or bl
             }
         }
     }

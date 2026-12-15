@@ -245,4 +245,64 @@
     <string name="onboard_3_title">Deslize, pinte, arraste</string>
     <string name="onboard_3_body">Segure a foto para comparar com o original. Use o pincel para aplicar um efeito só onde quiser. Arraste o texto direto na imagem.</string>
 
+    <!-- cube tags, search & stacking -->
+    <string name="tag_all">Todos</string>
+    <string name="tag_film">Filme</string>
+    <string name="tag_kodak">Kodak</string>
+    <string name="tag_fuji">Fuji</string>
+    <string name="tag_bw">P&amp;B</string>
+    <string name="tag_portrait">Retrato</string>
+    <string name="tag_warm">Quente</string>
+    <string name="tag_cool">Frio</string>
+    <string name="tag_nature">Paisagem</string>
+    <string name="tag_moody">Moody</string>
+    <string name="tag_vintage">Vintage</string>
+    <string name="tag_clean">Clean</string>
+    <string name="tag_infrared">Infrared</string>
+    <string name="tag_tones">Tonais</string>
+    <string name="tag_special">Especiais</string>
+    <string name="cubes_search_hint">Buscar cube, filme, tag…</string>
+    <string name="cubes_no_results">Nenhum cube para \"%1$s\"</string>
+    <string name="cubes_mix_add">+ JUNTAR</string>
+    <string name="cubes_pick_short">ESCOLHER</string>
+    <string name="cubes_pick_to_stack">Escolha um cube para juntar</string>
+    <string name="cubes_merge_save">JUNTAR %1$d</string>
+
+    <!-- active layer banner -->
+    <string name="layer_editing_banner">Editando camada: %1$s</string>
+    <string name="layer_back_to_base">FOTO BASE</string>
+
+    <!-- recipes dialog -->
+    <string name="recipe_save_title">SALVAR RECEITA</string>
+    <string name="recipe_save_hint">Salva cubes, camadas combinadas, efeitos, ajustes, curvas e HSL.</string>
+    <string name="recipe_name_placeholder">Nome da receita</string>
+    <string name="recipe_saved_toast">Receita \"%1$s\" salva</string>
+    <string name="recipe_deleted_toast">Receita apagada</string>
+
+    <!-- v1.8 editor polish & favourites -->
+    <string name="tag_favorites">Favoritos</string>
+    <string name="cubes_no_favorites">Nenhum cube favorito ainda. Toque em ★ em um cube para fixá-lo aqui.</string>
+    <string name="cubes_favorited">Adicionado aos favoritos</string>
+    <string name="cubes_unfavorited">Removido dos favoritos</string>
+    <string name="cubes_loaded">Cubo carregado</string>
+    <string name="adjust_reset">ZERAR</string>
+    <string name="adjust_auto_applied">Ajuste automático aplicado</string>
+    <string name="adjust_photo_not_ready">Foto ainda não carregou</string>
+    <string name="layers_opacity">OPACIDADE</string>
+    <string name="crop_rotate">GIRAR</string>
+    <string name="crop_mirror">ESPELHAR</string>
+    <string name="crop_reset">ZERAR</string>
+    <string name="effects_inverted">INVERTIDA</string>
+    <string name="effects_min_luma">LUMA MÍN</string>
+    <string name="effects_max_luma">LUMA MÁX</string>
+    <string name="effects_range">FAIXA</string>
+    <string name="sticker_size">TAMANHO</string>
+    <string name="sticker_rotate">GIRAR</string>
+    <string name="render_preparing">Preparando</string>
+    <string name="render_rendering">Renderizando</string>
+    <string name="render_writing">Gravando</string>
+    <string name="render_preparing_hint">carregando a foto em tamanho real</string>
+    <string name="render_rendering_hint">aplicando camadas e ajustes</string>
+    <string name="render_writing_hint">salvando na galeria</string>
+
 </resources>

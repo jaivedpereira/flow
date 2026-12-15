@@ -16,7 +16,6 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
 
 enum class HslBand(val label: String, val centerDeg: Float, val swatch: Int) {
     RED("Red", 0f, 0xFFE04B4B.toInt()),
@@ -50,71 +49,78 @@ data class Hsl(
 
     /** Apply to the whole image. Returns the source untouched when neutral. */
     fun apply(src: Bitmap): Bitmap {
-        if (isIdentity) return src
+        if (isIdentity || src.width <= 0 || src.height <= 0) return src
         val w = src.width
         val h = src.height
         val px = IntArray(w * h)
         src.getPixels(px, 0, w, 0, 0, w, h)
         val out = IntArray(w * h)
 
-        // Precompute band centres and weights, so the inner loop stays cheap.
+        // Precompute band centres and shifts so the inner loop stays cheap.
         val bands = HslBand.entries
-        val centres = FloatArray(bands.size) { bands[it].centerDeg }
-        val hueShift = FloatArray(bands.size) { shiftFor(bands[it]).hue }
-        val satShift = FloatArray(bands.size) { shiftFor(bands[it]).saturation }
-        val lumShift = FloatArray(bands.size) { shiftFor(bands[it]).luminance }
+        val bandCount = bands.size
+        val centres = FloatArray(bandCount) { bands[it].centerDeg }
+        val hueShift = FloatArray(bandCount) { shiftFor(bands[it]).hue }
+        val satShift = FloatArray(bandCount) { shiftFor(bands[it]).saturation }
+        val lumShift = FloatArray(bandCount) { shiftFor(bands[it]).luminance }
+        val pi = Math.PI.toFloat()
+        val inv255 = 1f / 255f
 
         for (i in px.indices) {
             val p = px[i]
-            var r = ((p shr 16) and 0xFF) / 255f
-            var g = ((p shr 8) and 0xFF) / 255f
-            var b = (p and 0xFF) / 255f
+            var r = ((p shr 16) and 0xFF) * inv255
+            var g = ((p shr 8) and 0xFF) * inv255
+            var b = (p and 0xFF) * inv255
 
             val mx = max(r, max(g, b))
             val mn = min(r, min(g, b))
             val delta = mx - mn
-            // Grey pixels have no hue; leave them alone.
-            if (delta < 0.02f) {
+            // Grey pixels have no hue; ramp smoothly from near-grey to avoid blotches.
+            if (delta < 0.01f) {
                 out[i] = p
                 continue
             }
+            val chromaGate = ((delta - 0.01f) / 0.05f).coerceIn(0f, 1f)
 
-            // hue in degrees
+            // hue in degrees [0, 360)
             var hue = when {
                 mx == r -> 60f * (((g - b) / delta) % 6f)
                 mx == g -> 60f * (((b - r) / delta) + 2f)
                 else -> 60f * (((r - g) / delta) + 4f)
             }
             if (hue < 0f) hue += 360f
+            if (hue >= 360f) hue -= 360f
 
-            // weighted accumulation across bands
-            var dHue = 0f
-            var dSat = 0f
-            var dLum = 0f
-            var wsum = 0f
-            for (k in bands.indices) {
-                val d = angularDistance(hue, centres[k])          // 0..180
-                val width = 45f                                   // half-band width
-                if (d > width) continue
-                // smooth cosine falloff
-                val weight = 0.5f * (1f + cos(Math.PI.toFloat() * d / width))
-                dHue += hueShift[k] * weight
-                dSat += satShift[k] * weight
-                dLum += lumShift[k] * weight
-                wsum += weight
+            // Piecewise-cosine partition of unity across the 8 cyclic hue bands:
+            // weight is 1.0 at each band centre and sums to 1.0 everywhere between
+            // adjacent bands, avoiding both cross-band dilution and hard edges.
+            var k = bandCount - 1
+            for (idx in 0 until bandCount - 1) {
+                if (hue < centres[idx + 1]) {
+                    k = idx
+                    break
+                }
             }
-            if (wsum <= 0.0001f) {
+            val next = if (k == bandCount - 1) 0 else k + 1
+            val c0 = centres[k]
+            val c1 = if (k == bandCount - 1) 360f else centres[next]
+            val t = ((hue - c0) / (c1 - c0)).coerceIn(0f, 1f)
+            val w1 = 0.5f * (1f - cos(pi * t))
+            val w0 = 1f - w1
+
+            val dHue = (hueShift[k] * w0 + hueShift[next] * w1) * chromaGate
+            val dSat = (satShift[k] * w0 + satShift[next] * w1) * chromaGate
+            val dLum = (lumShift[k] * w0 + lumShift[next] * w1) * chromaGate
+
+            if (abs(dHue) < 1e-4f && abs(dSat) < 1e-4f && abs(dLum) < 1e-4f) {
                 out[i] = p
                 continue
             }
-            dHue /= wsum
-            dSat /= wsum
-            dLum /= wsum
 
             // hue rotation in HSV space
-            val newHue = (hue + dHue * 30f + 360f) % 360f
+            val newHue = ((hue + dHue * 30f) % 360f + 360f) % 360f
             var sat = if (mx <= 0f) 0f else delta / mx
-            var val_ = mx
+            val val_ = mx
 
             sat = (sat * (1f + dSat * 0.9f)).coerceIn(0f, 1f)
             // luminance is applied after the luma-preserving step below
@@ -143,7 +149,7 @@ data class Hsl(
             // apply the requested luminance change. This is what makes band edits
             // read as "less saturated" instead of "washed out".
             val lumaBefore = r * 0.299f + g * 0.587f + b * 0.114f
-            var lumaAfter = fr * 0.299f + fg * 0.587f + fb * 0.114f
+            val lumaAfter = fr * 0.299f + fg * 0.587f + fb * 0.114f
             if (lumaAfter > 0.001f && lumaBefore > 0.001f) {
                 val scale = (lumaBefore / lumaAfter).coerceIn(0.2f, 5f)
                 fr = (fr * scale).coerceIn(0f, 1f)
@@ -161,9 +167,9 @@ data class Hsl(
             b = fb
 
             out[i] = (p and 0xFF000000.toInt()) or
-                ((r * 255f).toInt().coerceIn(0, 255) shl 16) or
-                ((g * 255f).toInt().coerceIn(0, 255) shl 8) or
-                (b * 255f).toInt().coerceIn(0, 255)
+                ((r * 255f + 0.5f).toInt().coerceIn(0, 255) shl 16) or
+                ((g * 255f + 0.5f).toInt().coerceIn(0, 255) shl 8) or
+                (b * 255f + 0.5f).toInt().coerceIn(0, 255)
         }
 
         val res = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -171,20 +177,13 @@ data class Hsl(
         return res
     }
 
-    private fun angularDistance(a: Float, b: Float): Float {
-        val d = abs(a - b) % 360f
-        return if (d > 180f) 360f - d else d
-    }
-
     /** Small helper for the UI: spin the hue wheel by [deg]. */
     fun rotatedBy(band: HslBand, deg: Float, amount: Float): Int {
         val rad = Math.toRadians((band.centerDeg + deg).toDouble()).toFloat()
-        val r = (0.5f + 0.45f * cos(rad)) * 255f
-        val g = (0.5f + 0.45f * cos(rad - 2.094f)) * 255f
-        val b = (0.5f + 0.45f * cos(rad - 4.189f)) * 255f
-        return (0xFF shl 24) or
-            (r.toInt().coerceIn(0, 255) shl 16) or
-            (g.toInt().coerceIn(0, 255) shl 8) or
-            (b.toInt().coerceIn(0, 255) * (1f - amount * 0.3f)).toInt().coerceIn(0, 255)
+        val dim = 1f - amount.coerceIn(-1f, 1f) * 0.2f
+        val r = ((0.5f + 0.45f * cos(rad)) * 255f * dim).toInt().coerceIn(0, 255)
+        val g = ((0.5f + 0.45f * cos(rad - 2.094f)) * 255f * dim).toInt().coerceIn(0, 255)
+        val b = ((0.5f + 0.45f * cos(rad - 4.189f)) * 255f * dim).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
     }
 }

@@ -5,7 +5,9 @@
 package com.zyon.flow.edit
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Matrix
+import android.graphics.Paint
 
 /** Non-destructive geometry: rotation quarter-turns, mirror, straighten angle, crop aspect. */
 data class Transform(
@@ -81,6 +83,7 @@ object Geometry {
 
     /** Apply rotation, mirror, straighten and crop in one pass. */
     fun apply(src: Bitmap, t: Transform): Bitmap {
+        if (src.width <= 0 || src.height <= 0) return src
         var out = src
 
         if (t.rotation % 360 != 0 || t.flipH || t.straighten != 0f) {
@@ -88,18 +91,32 @@ object Geometry {
             if (t.flipH) m.postScale(-1f, 1f)
             m.postRotate(t.rotation.toFloat() + t.straighten)
             val rotated = Bitmap.createBitmap(out, 0, 0, out.width, out.height, m, true)
-            // straighten leaves transparent corners; crop them away
-            out = if (t.straighten != 0f) trimRotatedCorners(rotated, t.straighten) else rotated
+            // Straighten leaves transparent corners; compute the exact largest
+            // same-aspect rectangle inscribed inside the rotated frame.
+            val quarterSwap = (kotlin.math.abs(t.rotation) % 180) == 90
+            val origW = if (quarterSwap) out.height else out.width
+            val origH = if (quarterSwap) out.width else out.height
+            out = if (t.straighten != 0f) {
+                val trimmed = trimRotatedCorners(rotated, origW, origH, t.straighten)
+                if (trimmed !== rotated && rotated !== src) rotated.recycle()
+                trimmed
+            } else {
+                rotated
+            }
         }
 
         // Perspective before the crop, so the crop frames the corrected image.
         if (t.perspectiveV != 0f || t.perspectiveH != 0f) {
-            out = applyPerspective(out, t.perspectiveV, t.perspectiveH)
+            val warped = applyPerspective(out, t.perspectiveV, t.perspectiveH)
+            if (warped !== out && out !== src) out.recycle()
+            out = warped
         }
 
         val ratio = t.aspect
         if (ratio != null && ratio > 0f) {
-            out = cropToAspect(out, ratio)
+            val cropped = cropToAspect(out, ratio)
+            if (cropped !== out && out !== src) out.recycle()
+            out = cropped
         }
         return out
     }
@@ -107,23 +124,33 @@ object Geometry {
     /**
      * Keystone correction with a four-point homography.
      *
-     * Leaning the top edge inward fixes the converging verticals you get shooting
-     * a building from below; leaning it out does the opposite. The scale is kept
-     * so the middle of the frame does not change size, which stops the correction
-     * from feeling like a zoom.
+     * [v] leans the top/bottom edges inward to fix converging verticals (shooting
+     * a building from below or above). [h] leans the left/right edges inward to
+     * fix horizontal perspective (shooting a wall from an angle).
+     *
+     * Sampling an inscribed trapezoid inside the source bounds onto the full
+     * output rectangle avoids transparent corner wedges and bounding-box blowup.
      */
     private fun applyPerspective(src: Bitmap, v: Float, h: Float): Bitmap {
         val w = src.width.toFloat()
         val hh = src.height.toFloat()
-        val kv = v.coerceIn(-1f, 1f) * 0.28f
-        val kh = h.coerceIn(-1f, 1f) * 0.28f
+        if (w < 2f || hh < 2f) return src
 
-        // destination corners stay put; the source quad is what bends
+        val vc = v.coerceIn(-1f, 1f) * 0.25f
+        val hc = h.coerceIn(-1f, 1f) * 0.25f
+
+        val topInset = if (vc > 0f) w * vc else 0f
+        val botInset = if (vc < 0f) w * -vc else 0f
+        val leftInset = if (hc > 0f) hh * hc else 0f
+        val rightInset = if (hc < 0f) hh * -hc else 0f
+
+        // Source quad sits strictly inside [0, w] x [0, hh], mapped to the full
+        // destination frame so no transparent triangles ever appear.
         val srcPts = floatArrayOf(
-            w * kh, hh * kv,
-            w * (1f - kh), hh * kv,
-            w * (1f + kh), hh * (1f - kv),
-            w * -kh, hh * (1f - kv),
+            topInset, leftInset,
+            w - topInset, rightInset,
+            w - botInset, hh - rightInset,
+            botInset, hh - leftInset,
         )
         val dstPts = floatArrayOf(
             0f, 0f,
@@ -133,46 +160,58 @@ object Geometry {
         )
 
         val m = Matrix()
-        val ok = m.setPolyToPoly(dstPts, 0, srcPts, 0, 4)
+        val ok = m.setPolyToPoly(srcPts, 0, dstPts, 0, 4)
         if (!ok) return src
         return try {
-            Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+            val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            canvas.drawBitmap(src, m, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            out
         } catch (t: Throwable) {
             src
         }
     }
 
-    /** Crop the transparent border produced by a small rotation. */
-    private fun trimRotatedCorners(src: Bitmap, degrees: Float): Bitmap {
-        val rad = Math.toRadians(degrees.toDouble()).toFloat()
-        val w = src.width.toFloat()
-        val h = src.height.toFloat()
-        val cos = kotlin.math.abs(kotlin.math.cos(rad))
-        val sin = kotlin.math.abs(kotlin.math.sin(rad))
-        // largest axis-aligned rect fully inside the rotated original
-        val scale = (w * cos - h * sin).let { a ->
-            val b = (h * cos - w * sin)
-            if (a > 0 && b > 0) kotlin.math.min(1f, kotlin.math.max(a / w, b / h).coerceAtMost(1f)) else 1f
-        }
-        val cw = (w * scale).toInt().coerceAtLeast(16)
-        val ch = (h * scale).toInt().coerceAtLeast(16)
-        val x = ((w - cw) / 2f).toInt().coerceAtLeast(0)
-        val y = ((h - ch) / 2f).toInt().coerceAtLeast(0)
+    /**
+     * Crop the transparent border produced by a small rotation.
+     *
+     * Given the pre-rotation dimensions ([origW], [origH]) and straighten angle,
+     * the largest centered axis-aligned rectangle of the same aspect ratio that
+     * stays completely inside the rotated photo has scale:
+     *   s = min(origW / (origW*cos + origH*sin), origH / (origH*cos + origW*sin))
+     */
+    private fun trimRotatedCorners(src: Bitmap, origW: Int, origH: Int, degrees: Float): Bitmap {
+        val rad = Math.toRadians(degrees.toDouble())
+        val cos = kotlin.math.abs(kotlin.math.cos(rad)).toFloat()
+        val sin = kotlin.math.abs(kotlin.math.sin(rad)).toFloat()
+        val w0 = origW.toFloat().coerceAtLeast(1f)
+        val h0 = origH.toFloat().coerceAtLeast(1f)
+        val rotW = w0 * cos + h0 * sin
+        val rotH = h0 * cos + w0 * sin
+        val scale = kotlin.math.min(w0 / rotW, h0 / rotH).coerceIn(0.01f, 1f)
+
+        val cw = (w0 * scale).toInt().coerceIn(1, src.width)
+        val ch = (h0 * scale).toInt().coerceIn(1, src.height)
+        val x = ((src.width - cw) / 2).coerceIn(0, src.width - cw)
+        val y = ((src.height - ch) / 2).coerceIn(0, src.height - ch)
+        if (x == 0 && y == 0 && cw == src.width && ch == src.height) return src
         return Bitmap.createBitmap(src, x, y, cw, ch)
     }
 
     fun cropToAspect(src: Bitmap, ratio: Float): Bitmap {
         val w = src.width
         val h = src.height
+        if (w <= 0 || h <= 0 || ratio <= 0f) return src
         var cw = w
         var ch = h
         if (w.toFloat() / h > ratio) {
-            cw = (h * ratio).toInt()
+            cw = (h * ratio).toInt().coerceIn(1, w)
         } else {
-            ch = (w / ratio).toInt()
+            ch = (w / ratio).toInt().coerceIn(1, h)
         }
-        val x = ((w - cw) / 2).coerceAtLeast(0)
-        val y = ((h - ch) / 2).coerceAtLeast(0)
+        val x = ((w - cw) / 2).coerceIn(0, w - cw)
+        val y = ((h - ch) / 2).coerceIn(0, h - ch)
+        if (x == 0 && y == 0 && cw == w && ch == h) return src
         return Bitmap.createBitmap(src, x, y, cw, ch)
     }
 }

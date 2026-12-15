@@ -245,4 +245,64 @@
     <string name="onboard_3_title">Swipe, paint, drag</string>
     <string name="onboard_3_body">Hold the photo to compare with the original. Use the brush to apply an effect only where you want it. Drag text straight on the image.</string>
 
+    <!-- cube tags, search & stacking -->
+    <string name="tag_all">All</string>
+    <string name="tag_film">Film</string>
+    <string name="tag_kodak">Kodak</string>
+    <string name="tag_fuji">Fuji</string>
+    <string name="tag_bw">B&amp;W</string>
+    <string name="tag_portrait">Portrait</string>
+    <string name="tag_warm">Warm</string>
+    <string name="tag_cool">Cool</string>
+    <string name="tag_nature">Landscape</string>
+    <string name="tag_moody">Moody</string>
+    <string name="tag_vintage">Vintage</string>
+    <string name="tag_clean">Clean</string>
+    <string name="tag_infrared">Infrared</string>
+    <string name="tag_tones">Tones</string>
+    <string name="tag_special">Special</string>
+    <string name="cubes_search_hint">Search cube, film, tag…</string>
+    <string name="cubes_no_results">No cube matches \"%1$s\"</string>
+    <string name="cubes_mix_add">+ MIX</string>
+    <string name="cubes_pick_short">PICK</string>
+    <string name="cubes_pick_to_stack">Pick a cube to stack</string>
+    <string name="cubes_merge_save">MERGE %1$d</string>
+
+    <!-- active layer banner -->
+    <string name="layer_editing_banner">Editing layer: %1$s</string>
+    <string name="layer_back_to_base">BASE PHOTO</string>
+
+    <!-- recipes dialog -->
+    <string name="recipe_save_title">SAVE RECIPE</string>
+    <string name="recipe_save_hint">Saves cubes, stacked layers, effects, adjustments, curves and HSL.</string>
+    <string name="recipe_name_placeholder">Recipe name</string>
+    <string name="recipe_saved_toast">Saved \"%1$s\"</string>
+    <string name="recipe_deleted_toast">Recipe deleted</string>
+
+    <!-- v1.8 editor polish & favourites -->
+    <string name="tag_favorites">Favourites</string>
+    <string name="cubes_no_favorites">No favourite cubes yet. Tap ★ on a cube to pin it here.</string>
+    <string name="cubes_favorited">Added to favourites</string>
+    <string name="cubes_unfavorited">Removed from favourites</string>
+    <string name="cubes_loaded">Cube loaded</string>
+    <string name="adjust_reset">RESET</string>
+    <string name="adjust_auto_applied">Auto tone applied</string>
+    <string name="adjust_photo_not_ready">Photo not ready</string>
+    <string name="layers_opacity">OPACITY</string>
+    <string name="crop_rotate">ROTATE</string>
+    <string name="crop_mirror">MIRROR</string>
+    <string name="crop_reset">RESET</string>
+    <string name="effects_inverted">INVERTED</string>
+    <string name="effects_min_luma">MIN LUMA</string>
+    <string name="effects_max_luma">MAX LUMA</string>
+    <string name="effects_range">RANGE</string>
+    <string name="sticker_size">SIZE</string>
+    <string name="sticker_rotate">ROTATE</string>
+    <string name="render_preparing">Preparing</string>
+    <string name="render_rendering">Rendering</string>
+    <string name="render_writing">Saving</string>
+    <string name="render_preparing_hint">loading full-resolution photo</string>
+    <string name="render_rendering_hint">applying layers and adjustments</string>
+    <string name="render_writing_hint">saving to gallery</string>
+
 </resources>

@@ -12,6 +12,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 
 data class CurvePoint(val x: Float, val y: Float)
@@ -23,7 +24,7 @@ data class Curve(
     fun lut(): IntArray {
         // Drop points that sit on top of each other: a zero-width segment makes
         // the slope undefined and used to produce a divide-by-huge value.
-        val raw = points.sortedBy { it.x }
+        val raw = points.filter { it.x.isFinite() && it.y.isFinite() }.sortedBy { it.x }
         val pts = ArrayList<CurvePoint>(raw.size)
         for (p in raw) {
             val q = CurvePoint(p.x.coerceIn(0f, 1f), p.y.coerceIn(0f, 1f))
@@ -90,9 +91,11 @@ data class Curve(
     }
 
     val isIdentity: Boolean
-        get() = points.size == 2 &&
-            points[0].x == 0f && points[0].y == 0f &&
-            points[1].x == 1f && points[1].y == 1f
+        get() = points.size < 2 || (
+            points.size == 2 &&
+                points[0].x == 0f && points[0].y == 0f &&
+                points[1].x == 1f && points[1].y == 1f
+            )
 }
 
 data class Curves(
@@ -105,7 +108,7 @@ data class Curves(
         get() = master.isIdentity && red.isIdentity && green.isIdentity && blue.isIdentity
 
     fun apply(src: Bitmap): Bitmap {
-        if (isIdentity) return src
+        if (isIdentity || src.width <= 0 || src.height <= 0) return src
         val w = src.width
         val h = src.height
         val px = IntArray(w * h)
@@ -143,7 +146,7 @@ data class Border(
     val isNone: Boolean get() = width <= 0.001f
 
     fun apply(src: Bitmap): Bitmap {
-        if (isNone) return src
+        if (isNone || src.width <= 0 || src.height <= 0) return src
         val w = src.width
         val h = src.height
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -151,21 +154,24 @@ data class Border(
         canvas.drawBitmap(src, 0f, 0f, null)
 
         val short = minOf(w, h).toFloat()
-        val t = (width.coerceIn(0f, 0.10f) * short)
+        val t = (width.coerceIn(0f, 0.10f) * short).coerceAtMost(short * 0.45f)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = t * 2f   // half sits outside the edge, so the visible band is t
+            style = Paint.Style.FILL
             this.color = this@Border.color
         }
-        if (rounded > 0.001f) {
-            val r = rounded.coerceIn(0f, 0.4f) * short
-            canvas.drawRoundRect(
-                RectF(t * 0.5f, t * 0.5f, w - t * 0.5f, h - t * 0.5f),
-                r, r, paint,
-            )
-        } else {
-            canvas.drawRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), paint)
+        val inner = RectF(t, t, w - t, h - t)
+        val path = Path().apply {
+            fillType = Path.FillType.EVEN_ODD
+            addRect(0f, 0f, w.toFloat(), h.toFloat(), Path.Direction.CW)
+            if (rounded > 0.001f) {
+                val maxR = minOf(inner.width(), inner.height()) * 0.5f
+                val r = (rounded.coerceIn(0f, 0.4f) * short).coerceIn(0f, maxR.coerceAtLeast(0f))
+                addRoundRect(inner, r, r, Path.Direction.CW)
+            } else {
+                addRect(inner, Path.Direction.CW)
+            }
         }
+        canvas.drawPath(path, paint)
         return out
     }
 

@@ -5,8 +5,8 @@
  * parts (format, size, quality, where it goes) and cramming it into a narrow card
  * made every option feel cramped.
  *
- * Layout, top to bottom: a grab handle, the title, a preview of exactly what will
- * be written, then the three groups of options, then one large action button.
+ * Layout, top to bottom: a grab handle, the title, a live spec preview of what
+ * will be written, then the three groups of options, then one large action button.
  */
 
 package com.zyon.flow.ui
@@ -19,9 +19,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,7 +34,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -47,8 +46,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.zyon.flow.R
 import com.zyon.flow.edit.ExportFormat
 import com.zyon.flow.edit.ExportSettings
@@ -75,30 +77,29 @@ fun ExportSheet(
     onDismiss: () -> Unit,
     backdrop: Bitmap? = null,
 ) {
-    // the size that will actually be written
-    val srcLong = maxOf(sourceWidth, sourceHeight).coerceAtLeast(1)
-    val longEdge = (settings.size.maxDim ?: srcLong).coerceAtMost(srcLong)
-    val scale = longEdge.toFloat() / srcLong
-    val outW = (sourceWidth * scale).toInt().coerceAtLeast(1)
-    val outH = (sourceHeight * scale).toInt().coerceAtLeast(1)
-    val estimatedMb = settings.estimatedMb(outW, outH)
+    // Fall back to preview dimensions if full-size exportSrc is still decoding.
+    val effW = if (sourceWidth > 0) sourceWidth else (preview?.width ?: 0)
+    val effH = if (sourceHeight > 0) sourceHeight else (preview?.height ?: 0)
+    val (outW, outH) = settings.outputDimensions(effW, effH)
+    val sizeEstimate = settings.estimatedSizeLabel(outW, outH)
+    val aspectLabel = ExportSettings.aspectLabel(outW, outH)
 
-    androidx.compose.ui.window.Dialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Box(
             modifier = Modifier
                 .widthIn(max = 460.dp)
                 .fillMaxWidth(0.94f)
-                .heightIn(max = 720.dp),
+                .heightIn(max = 740.dp),
             contentAlignment = Alignment.Center,
         ) {
             FrostedPanel(
                 backdrop = backdrop,
                 shape = RoundedCornerShape(26.dp),
                 frost = Frost.MEDIUM,
-                padding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                padding = PaddingValues(0.dp),
             ) {
                 Column(
                     modifier = Modifier
@@ -111,7 +112,7 @@ fun ExportSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 22.dp, end = 14.dp),
+                            .padding(start = 22.dp, end = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -120,7 +121,7 @@ fun ExportSheet(
                                 color = FlowText,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.2.sp,
+                                letterSpacing = 0.6.sp,
                             )
                             Text(
                                 text = stringResource(R.string.export_sub),
@@ -141,13 +142,14 @@ fun ExportSheet(
 
                     Spacer(Modifier.height(16.dp))
 
-                    // ---- what gets written
+                    // ---- output spec card
                     OutputCard(
                         preview = preview ?: backdrop,
                         width = outW,
                         height = outH,
-                        megabytes = estimatedMb,
-                        format = settings.format.label,
+                        aspectLabel = aspectLabel,
+                        sizeEstimate = sizeEstimate,
+                        settings = settings,
                     )
 
                     Spacer(Modifier.height(20.dp))
@@ -164,9 +166,9 @@ fun ExportSheet(
                             FormatCard(
                                 label = f.label,
                                 hint = when (f) {
-                                    ExportFormat.JPEG -> "menor"
-                                    ExportFormat.PNG -> "lossless"
-                                    ExportFormat.WEBP -> "moderno"
+                                    ExportFormat.JPEG -> stringResource(R.string.lib_format_jpeg_hint)
+                                    ExportFormat.PNG -> stringResource(R.string.lib_format_png_hint)
+                                    ExportFormat.WEBP -> stringResource(R.string.lib_format_webp_hint)
                                 },
                                 active = settings.format == f,
                                 modifier = Modifier.weight(1f),
@@ -187,7 +189,11 @@ fun ExportSheet(
                                 row.forEach { s ->
                                     SizeCard(
                                         label = s.label,
-                                        hint = if (s.maxDim == null) "sem reduzir" else "lado maior",
+                                        hint = if (s.maxDim == null) {
+                                            stringResource(R.string.lib_size_original_hint)
+                                        } else {
+                                            stringResource(R.string.lib_size_max_hint)
+                                        },
                                         active = settings.size == s,
                                         modifier = Modifier.weight(1f),
                                     ) { onChange(settings.copy(size = s)) }
@@ -200,7 +206,12 @@ fun ExportSheet(
 
                     // ---- quality
                     if (settings.format.usesQuality) {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(8.dp))
+                        val tier = when {
+                            settings.quality >= 95 -> stringResource(R.string.lib_quality_max)
+                            settings.quality >= 85 -> stringResource(R.string.lib_quality_high)
+                            else -> stringResource(R.string.lib_quality_balanced)
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -210,7 +221,12 @@ fun ExportSheet(
                             SectionTitle(stringResource(R.string.export_quality), inline = true)
                             Spacer(Modifier.weight(1f))
                             Text(
-                                text = "${settings.quality}",
+                                text = "$tier · ",
+                                color = FlowTextDim,
+                                fontSize = 10.sp,
+                            )
+                            Text(
+                                text = "${settings.quality}%",
                                 color = FlowCream,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -225,7 +241,7 @@ fun ExportSheet(
                             steps = 29,
                             colors = SliderDefaults.colors(
                                 thumbColor = FlowCream,
-                                activeTrackColor = FlowCream.copy(alpha = 0.75f),
+                                activeTrackColor = FlowCream.copy(alpha = 0.78f),
                                 inactiveTrackColor = FlowLine,
                             ),
                             modifier = Modifier
@@ -233,13 +249,22 @@ fun ExportSheet(
                                 .padding(horizontal = 14.dp),
                         )
                     } else {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = stringResource(R.string.export_lossless_note),
-                            color = FlowTextDim,
-                            fontSize = 9.sp,
-                            modifier = Modifier.padding(horizontal = 22.dp),
-                        )
+                        Spacer(Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.Black.copy(alpha = 0.18f))
+                                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.export_lossless_note),
+                                color = FlowTextDim,
+                                fontSize = 9.sp,
+                            )
+                        }
                     }
 
                     Spacer(Modifier.height(22.dp))
@@ -274,7 +299,7 @@ fun ExportSheet(
                         color = FlowTextDim.copy(alpha = 0.75f),
                         fontSize = 8.sp,
                         modifier = Modifier.fillMaxWidth(),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(18.dp))
                 }
@@ -308,24 +333,38 @@ private fun OutputCard(
     preview: Bitmap?,
     width: Int,
     height: Int,
-    megabytes: Float,
-    format: String,
+    aspectLabel: String,
+    sizeEstimate: String,
+    settings: ExportSettings,
 ) {
+    val hasDims = width > 0 && height > 0
+    val mp = if (hasDims) {
+        String.format(Locale.US, "%.1f MP", (width.toLong() * height.toLong()) / 1_000_000f)
+    } else {
+        "—"
+    }
+    val formatSpec = if (settings.format.usesQuality) {
+        "${settings.format.label} · ${settings.quality}%"
+    } else {
+        "${settings.format.label} · " + stringResource(R.string.lib_batch_lossless)
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.Black.copy(alpha = 0.24f))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
-            .padding(10.dp),
+            .background(Color.Black.copy(alpha = 0.26f))
+            .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(16.dp))
+            .padding(11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(width = 62.dp, height = 62.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(FlowElevated),
+                .size(66.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(FlowElevated)
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(11.dp)),
         ) {
             if (preview != null) {
                 Image(
@@ -336,19 +375,45 @@ private fun OutputCard(
                 )
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (hasDims) "$width × $height" else "—",
+                    color = FlowText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (hasDims) {
+                    Spacer(Modifier.width(7.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(FlowCream.copy(alpha = 0.14f))
+                            .border(0.5.dp, FlowCream.copy(alpha = 0.30f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = aspectLabel,
+                            color = FlowCream,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
             Text(
-                text = "$width × $height",
-                color = FlowText,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = format + "  ·  ~" + String.format(Locale.US, "%.1f", megabytes) + " MB",
+                text = "$formatSpec  ·  $mp",
                 color = FlowTextDim,
                 fontSize = 10.sp,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = sizeEstimate,
+                color = FlowCream.copy(alpha = 0.90f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
             )
         }
     }
@@ -377,7 +442,7 @@ private fun FormatCard(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(13.dp))
-            .background(if (active) FlowCream.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.20f))
+            .background(if (active) FlowCream.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.22f))
             .border(
                 width = if (active) 1.5.dp else 1.dp,
                 color = if (active) FlowCream.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.10f),
@@ -393,11 +458,12 @@ private fun FormatCard(
             fontSize = 12.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
         )
+        Spacer(Modifier.height(1.dp))
         Text(
             text = hint,
-            color = FlowTextDim.copy(alpha = if (active) 0.9f else 0.6f),
-            fontSize = 7.sp,
-            letterSpacing = 0.3.sp,
+            color = FlowTextDim.copy(alpha = if (active) 0.92f else 0.62f),
+            fontSize = 8.sp,
+            letterSpacing = 0.2.sp,
         )
     }
 }
@@ -413,7 +479,7 @@ private fun SizeCard(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(if (active) FlowCream.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.20f))
+            .background(if (active) FlowCream.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.22f))
             .border(
                 width = if (active) 1.5.dp else 1.dp,
                 color = if (active) FlowCream.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.10f),
@@ -432,14 +498,14 @@ private fun SizeCard(
             )
             Text(
                 text = hint,
-                color = FlowTextDim.copy(alpha = 0.65f),
-                fontSize = 7.sp,
+                color = FlowTextDim.copy(alpha = 0.72f),
+                fontSize = 8.sp,
             )
         }
         if (active) {
             Box(
                 modifier = Modifier
-                    .size(5.dp)
+                    .size(6.dp)
                     .clip(CircleShape)
                     .background(FlowCream),
             )
@@ -451,12 +517,20 @@ private fun SizeCard(
 private fun CloseGlyph(tint: Color) {
     androidx.compose.foundation.Canvas(Modifier.size(11.dp)) {
         val w = size.minDimension * 0.13f
-        drawLine(tint, androidx.compose.ui.geometry.Offset(0f, 0f),
+        drawLine(
+            tint,
+            androidx.compose.ui.geometry.Offset(0f, 0f),
             androidx.compose.ui.geometry.Offset(size.width, size.height),
-            strokeWidth = w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        drawLine(tint, androidx.compose.ui.geometry.Offset(size.width, 0f),
+            strokeWidth = w,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+        )
+        drawLine(
+            tint,
+            androidx.compose.ui.geometry.Offset(size.width, 0f),
             androidx.compose.ui.geometry.Offset(0f, size.height),
-            strokeWidth = w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            strokeWidth = w,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+        )
     }
 }
 
@@ -464,7 +538,6 @@ private fun CloseGlyph(tint: Color) {
 private fun ExportGlyph(tint: Color) {
     androidx.compose.foundation.Canvas(Modifier.size(13.dp)) {
         val w = size.minDimension * 0.12f
-        // tray
         val tray = androidx.compose.ui.graphics.Path().apply {
             moveTo(size.width * 0.10f, size.height * 0.58f)
             lineTo(size.width * 0.10f, size.height * 0.88f)
@@ -472,15 +545,26 @@ private fun ExportGlyph(tint: Color) {
             lineTo(size.width * 0.90f, size.height * 0.58f)
         }
         drawPath(tray, tint, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w))
-        // arrow up
-        drawLine(tint, androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.70f),
+        drawLine(
+            tint,
+            androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.70f),
             androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.10f),
-            strokeWidth = w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        drawLine(tint, androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.10f),
+            strokeWidth = w,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+        )
+        drawLine(
+            tint,
+            androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.10f),
             androidx.compose.ui.geometry.Offset(size.width * 0.26f, size.height * 0.34f),
-            strokeWidth = w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        drawLine(tint, androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.10f),
+            strokeWidth = w,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+        )
+        drawLine(
+            tint,
+            androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.10f),
             androidx.compose.ui.geometry.Offset(size.width * 0.74f, size.height * 0.34f),
-            strokeWidth = w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            strokeWidth = w,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+        )
     }
 }

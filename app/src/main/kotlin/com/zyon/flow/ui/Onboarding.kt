@@ -8,6 +8,7 @@
 
 package com.zyon.flow.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,10 +20,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,8 +35,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -46,6 +54,7 @@ import com.zyon.flow.ui.theme.FlowBlack
 import com.zyon.flow.ui.theme.FlowCream
 import com.zyon.flow.ui.theme.FlowElevated
 import com.zyon.flow.ui.theme.FlowLine
+import com.zyon.flow.ui.theme.FlowSurface
 import com.zyon.flow.ui.theme.FlowTextDim
 import kotlinx.coroutines.launch
 
@@ -64,12 +73,12 @@ private val Slides = listOf(
     Slide(
         R.string.onboard_2_title,
         R.string.onboard_2_body,
-        listOf(Color(0xFF101822), Color(0xFF2E3A48), Color(0xFF0A0A0C)),
+        listOf(Color(0xFF1A2533), Color(0xFF2E3A48), Color(0xFF0E1016)),
     ),
     Slide(
         R.string.onboard_3_title,
         R.string.onboard_3_body,
-        listOf(Color(0xFFEDE7DC), Color(0xFF8C7A68), Color(0xFF18181B)),
+        listOf(Color(0xFFEDE7DC), Color(0xFF8C7A68), Color(0xFF1E1C22)),
     ),
 )
 
@@ -85,13 +94,21 @@ fun OnboardingScreen(onDone: () -> Unit) {
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        // skip, top right
+        // top bar: step indicator + skip
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            Text(
+                text = "${pager.currentPage + 1} / ${Slides.size}",
+                color = FlowTextDim.copy(alpha = 0.75f),
+                style = MaterialTheme.typography.labelSmall,
+                letterSpacing = 1.4.sp,
+                fontSize = 10.sp,
+            )
             Text(
                 text = stringResource(R.string.onboard_skip),
                 color = FlowTextDim,
@@ -113,22 +130,33 @@ fun OnboardingScreen(onDone: () -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 40.dp),
+                    .padding(horizontal = 36.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                // abstract art per slide
+                // studio emblem with outer ring and slide glyph
                 Box(
                     modifier = Modifier
-                        .size(200.dp)
+                        .size(216.dp)
                         .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(slide.accent),
-                        )
-                        .border(1.dp, FlowLine, CircleShape),
-                )
+                        .background(FlowSurface)
+                        .border(1.dp, FlowLine, CircleShape)
+                        .padding(12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(slide.accent))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        SlideGlyph(page)
+                    }
+                }
 
-                Spacer(Modifier.height(48.dp))
+                Spacer(Modifier.height(44.dp))
 
                 Text(
                     text = stringResource(slide.titleRes),
@@ -139,7 +167,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                     lineHeight = 34.sp,
                 )
 
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(16.dp))
 
                 Text(
                     text = stringResource(slide.bodyRes),
@@ -175,7 +203,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 40.dp)
+                .padding(horizontal = 36.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(FlowCream)
                 .clickable {
@@ -198,5 +226,70 @@ fun OnboardingScreen(onDone: () -> Unit) {
         }
 
         Spacer(Modifier.height(28.dp))
+    }
+}
+
+@Composable
+private fun SlideGlyph(page: Int) {
+    Canvas(Modifier.size(64.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = w * 0.045f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val ink = Color.White.copy(alpha = 0.90f)
+        when (page) {
+            0 -> {
+                // Isometric cube outline
+                val hex = Path().apply {
+                    moveTo(w * 0.50f, h * 0.14f)
+                    lineTo(w * 0.84f, h * 0.33f)
+                    lineTo(w * 0.84f, h * 0.67f)
+                    lineTo(w * 0.50f, h * 0.86f)
+                    lineTo(w * 0.16f, h * 0.67f)
+                    lineTo(w * 0.16f, h * 0.33f)
+                    close()
+                }
+                drawPath(hex, ink, style = stroke)
+                drawLine(ink, Offset(w * 0.50f, h * 0.50f), Offset(w * 0.50f, h * 0.86f), stroke.width, StrokeCap.Round)
+                drawLine(ink, Offset(w * 0.50f, h * 0.50f), Offset(w * 0.16f, h * 0.33f), stroke.width, StrokeCap.Round)
+                drawLine(ink, Offset(w * 0.50f, h * 0.50f), Offset(w * 0.84f, h * 0.33f), stroke.width, StrokeCap.Round)
+            }
+            1 -> {
+                // Minimal offline shield / lock emblem
+                val body = Size(w * 0.52f, h * 0.38f)
+                drawRoundRect(
+                    ink,
+                    topLeft = Offset(w * 0.24f, h * 0.46f),
+                    size = body,
+                    cornerRadius = CornerRadius(w * 0.08f),
+                    style = stroke,
+                )
+                val shackle = Path().apply {
+                    moveTo(w * 0.34f, h * 0.46f)
+                    lineTo(w * 0.34f, h * 0.33f)
+                    cubicTo(w * 0.34f, h * 0.16f, w * 0.66f, h * 0.16f, w * 0.66f, h * 0.33f)
+                    lineTo(w * 0.66f, h * 0.46f)
+                }
+                drawPath(shackle, ink, style = stroke)
+                drawCircle(ink, radius = w * 0.05f, center = Offset(w * 0.50f, h * 0.65f))
+            }
+            else -> {
+                // Split compare + brush stroke mark
+                drawRoundRect(
+                    ink,
+                    topLeft = Offset(w * 0.16f, h * 0.20f),
+                    size = Size(w * 0.68f, h * 0.60f),
+                    cornerRadius = CornerRadius(w * 0.10f),
+                    style = stroke,
+                )
+                drawLine(
+                    ink,
+                    Offset(w * 0.50f, h * 0.12f),
+                    Offset(w * 0.50f, h * 0.88f),
+                    strokeWidth = stroke.width,
+                    cap = StrokeCap.Round,
+                )
+                drawCircle(ink, radius = w * 0.07f, center = Offset(w * 0.50f, h * 0.50f))
+            }
+        }
     }
 }

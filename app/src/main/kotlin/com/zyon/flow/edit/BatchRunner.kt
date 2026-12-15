@@ -61,7 +61,14 @@ object BatchRunner {
                             ),
                         )
                     }
-                    val out = ImageOps.render(src, perPhoto, lut, null)
+                    val out = ImageOps.render(
+                        src = src,
+                        state = perPhoto,
+                        lut = lut,
+                        mask = null,
+                        customTypeface = { fontName, bold -> FontStore.typeface(context, fontName, bold) },
+                        lutResolver = { key -> runCatching { LutPack.load(context, key) }.getOrNull() },
+                    )
                     val ok = ImageOps.export(context, out)
                     if (!ok) failed++
                     if (out !== src) out.recycle()

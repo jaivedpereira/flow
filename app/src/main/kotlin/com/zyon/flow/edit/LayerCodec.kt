@@ -27,6 +27,7 @@ object LayerCodec {
 
                     put("lutKey", l.lutKey ?: JSONObject.NULL)
                     put("lutName", l.lutName ?: JSONObject.NULL)
+                    put("lutIntensity", l.lutIntensity.toDouble())
 
                     put(
                         "adj",
@@ -179,6 +180,7 @@ object LayerCodec {
                     opacity = o.optDouble("opacity", 1.0).toFloat(),
                     lutKey = o.optString("lutKey", "").ifBlank { null },
                     lutName = o.optString("lutName", "").ifBlank { null },
+                    lutIntensity = o.optDouble("lutIntensity", 1.0).toFloat(),
                     adjustments = adjustments,
                     effectId = o.optString("effectId", "none"),
                     effectIntensity = o.optDouble("effectIntensity", 1.0).toFloat(),

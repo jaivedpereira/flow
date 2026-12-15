@@ -7,6 +7,7 @@ package com.zyon.flow.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,15 +32,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zyon.flow.R
 import com.zyon.flow.edit.Hsl
 import com.zyon.flow.edit.HslBand
 import com.zyon.flow.edit.HslShift
@@ -118,9 +123,9 @@ fun HslPanel(
 
         Spacer(Modifier.height(10.dp))
 
-        HslRow("HUE", shift.hue) { commit(shift.copy(hue = it)) }
-        HslRow("SATURATION", shift.saturation) { commit(shift.copy(saturation = it)) }
-        HslRow("LUMINANCE", shift.luminance) { commit(shift.copy(luminance = it)) }
+        HslRow(stringResource(R.string.hsl_hue), shift.hue) { commit(shift.copy(hue = it)) }
+        HslRow(stringResource(R.string.hsl_saturation), shift.saturation) { commit(shift.copy(saturation = it)) }
+        HslRow(stringResource(R.string.hsl_luminance), shift.luminance) { commit(shift.copy(luminance = it)) }
 
         Spacer(Modifier.height(6.dp))
 
@@ -130,8 +135,8 @@ fun HslPanel(
                 .padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            HslChip("RESET BAND") { onChange(hsl.with(band, HslShift())) }
-            HslChip("RESET ALL") { onChange(Hsl()) }
+            HslChip(stringResource(R.string.hsl_reset_band)) { onChange(hsl.with(band, HslShift())) }
+            HslChip(stringResource(R.string.hsl_reset_all)) { onChange(Hsl()) }
         }
         Spacer(Modifier.height(4.dp))
     }
@@ -139,6 +144,8 @@ fun HslPanel(
 
 @Composable
 private fun HslRow(label: String, value: Float, onChange: (Float) -> Unit) {
+    val latestOnChange by rememberUpdatedState(onChange)
+    val active = kotlin.math.abs(value) > 0.01f
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -150,8 +157,12 @@ private fun HslRow(label: String, value: Float, onChange: (Float) -> Unit) {
             style = MaterialTheme.typography.labelSmall,
             fontSize = 9.sp,
             letterSpacing = 1.sp,
-            color = if (kotlin.math.abs(value) > 0.01f) FlowCream else FlowTextDim,
-            modifier = Modifier.width(84.dp),
+            color = if (active) FlowCream else FlowTextDim,
+            modifier = Modifier
+                .width(84.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { latestOnChange(0f) })
+                },
         )
         androidx.compose.material3.Slider(
             value = value,
@@ -162,15 +173,23 @@ private fun HslRow(label: String, value: Float, onChange: (Float) -> Unit) {
                 activeTrackColor = FlowCream.copy(alpha = 0.8f),
                 inactiveTrackColor = FlowLine,
             ),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { latestOnChange(0f) })
+                },
         )
         Text(
             text = (value * 100).toInt().toString(),
             style = MaterialTheme.typography.labelSmall,
             fontSize = 10.sp,
-            color = FlowTextDim,
+            color = if (active) FlowCream else FlowTextDim,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(34.dp),
+            modifier = Modifier
+                .width(34.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { latestOnChange(0f) })
+                },
         )
     }
 }

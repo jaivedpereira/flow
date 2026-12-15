@@ -9,6 +9,8 @@ import com.zyon.flow.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +34,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +82,7 @@ fun MaskShapeRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -112,15 +118,15 @@ fun MaskShapeRow(
         }
 
         if (shape == MaskShape.LUMA) {
-            SliderRow("MIN LUMA", rangeMin, 0f..1f) { onRange(it, rangeMax) }
-            SliderRow("MAX LUMA", rangeMax, 0f..1f) { onRange(rangeMin, it) }
+            SliderRow(stringResource(R.string.effects_min_luma), rangeMin, 0f..1f) { onRange(it, rangeMax) }
+            SliderRow(stringResource(R.string.effects_max_luma), rangeMax, 0f..1f) { onRange(rangeMin, it) }
         }
         if (shape == MaskShape.COLOUR) {
-            SliderRow("HUE", rangeHue / 360f, 0f..1f) { onHue(it * 360f) }
-            SliderRow("RANGE", rangeTolerance / 180f, 0.02f..1f) { onTolerance(it * 180f) }
+            SliderRow(stringResource(R.string.hsl_hue), rangeHue.coerceIn(0f, 360f), 0f..360f) { onHue(it) }
+            SliderRow(stringResource(R.string.effects_range), rangeTolerance.coerceIn(4f, 180f), 4f..180f) { onTolerance(it) }
         }
         if (shape != MaskShape.BRUSH && shape != MaskShape.LUMA && shape != MaskShape.COLOUR) {
-            SliderRow("FEATHER", geometry.feather, 0f..1f) {
+            SliderRow(stringResource(R.string.effects_feather), geometry.feather, 0f..1f, resetValue = 0.35f) {
                 onGeometry(geometry.copy(feather = it))
             }
             Box(
@@ -138,7 +144,11 @@ fun MaskShapeRow(
                             .padding(horizontal = 11.dp, vertical = 6.dp),
                     ) {
                         Text(
-                            text = if (geometry.invert) "INVERTED" else "INVERT",
+                            text = if (geometry.invert) {
+                                stringResource(R.string.effects_inverted)
+                            } else {
+                                stringResource(R.string.effects_invert)
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 8.sp,
                             letterSpacing = 0.8.sp,
@@ -154,7 +164,11 @@ fun MaskShapeRow(
                             .padding(horizontal = 11.dp, vertical = 6.dp),
                     ) {
                         Text(
-                            text = if (additive) "ADDING" else "REPLACE",
+                            text = if (additive) {
+                                stringResource(R.string.effects_adding)
+                            } else {
+                                stringResource(R.string.effects_replacing)
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 8.sp,
                             letterSpacing = 0.8.sp,
@@ -172,8 +186,11 @@ fun SliderRow(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
+    resetValue: Float? = null,
     onChange: (Float) -> Unit,
 ) {
+    val latestOnChange by rememberUpdatedState(onChange)
+    val latestReset by rememberUpdatedState(resetValue)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -186,10 +203,14 @@ fun SliderRow(
             fontSize = 9.sp,
             letterSpacing = 1.2.sp,
             color = FlowTextDim,
-            modifier = Modifier.width(74.dp),
+            modifier = Modifier
+                .width(74.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { latestReset?.let { latestOnChange(it) } })
+                },
         )
         androidx.compose.material3.Slider(
-            value = value,
+            value = value.coerceIn(range.start, range.endInclusive),
             onValueChange = onChange,
             valueRange = range,
             colors = androidx.compose.material3.SliderDefaults.colors(
@@ -205,7 +226,11 @@ fun SliderRow(
             fontSize = 10.sp,
             color = FlowCream,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(32.dp),
+            modifier = Modifier
+                .width(34.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { latestReset?.let { latestOnChange(it) } })
+                },
         )
     }
 }
@@ -221,6 +246,7 @@ fun TextPanel(
     onImportFont: () -> Unit,
     onDeleteFont: (FontEntry) -> Unit,
     modifier: Modifier = Modifier,
+    singleLayerMode: Boolean = false,
 ) {
     val layer = overlays.texts.firstOrNull { it.id == selectedId } ?: overlays.texts.firstOrNull()
 
@@ -235,22 +261,24 @@ fun TextPanel(
             .verticalScroll(rememberScrollState())
             .padding(top = 8.dp, bottom = 6.dp),
     ) {
-        // add / select
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            item {
-                Chip("+ TEXT", active = true) {
-                    val id = overlays.nextTextId()
-                    val fresh = TextLayer(id = id, text = "FLOW")
-                    onChange(overlays.copy(texts = overlays.texts + fresh))
-                    onSelect(id)
+        if (!singleLayerMode) {
+            // add / select
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item {
+                    Chip(stringResource(R.string.text_add), active = true) {
+                        val id = overlays.nextTextId()
+                        val fresh = TextLayer(id = id, text = "FLOW")
+                        onChange(overlays.copy(texts = overlays.texts + fresh))
+                        onSelect(id)
+                    }
                 }
-            }
-            items(overlays.texts, key = { it.id }) { t ->
-                Chip(t.text.take(8).ifBlank { "—" }, active = t.id == layer?.id) {
-                    onSelect(t.id)
+                items(overlays.texts, key = { it.id }) { t ->
+                    Chip(t.text.take(8).ifBlank { "—" }, active = t.id == layer?.id) {
+                        onSelect(t.id)
+                    }
                 }
             }
         }
@@ -266,13 +294,13 @@ fun TextPanel(
             return@Column
         }
 
-        Spacer(Modifier.height(8.dp))
+        if (!singleLayerMode) Spacer(Modifier.height(8.dp))
 
         OutlinedTextField(
             value = layer.text,
             onValueChange = { update(layer.copy(text = it)) },
             singleLine = true,
-            label = { Text("Caption", fontSize = 11.sp) },
+            label = { Text(stringResource(R.string.text_caption), fontSize = 11.sp) },
             colors = TextFieldDefaults.colors(
                 focusedTextColor = FlowText,
                 unfocusedTextColor = FlowText,
@@ -295,7 +323,7 @@ fun TextPanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
-                Chip("+ FONT", active = false) { onImportFont() }
+                Chip(stringResource(R.string.text_add_font), active = false) { onImportFont() }
             }
             items(fonts, key = { it.name + (it.file ?: "") }) { f ->
                 val active = if (f.file == null) {
@@ -343,11 +371,11 @@ fun TextPanel(
             }
         }
 
-        SliderRow("SIZE", layer.size, 0.02f..0.30f) { update(layer.copy(size = it)) }
-        SliderRow("TRACK", layer.letterSpacing, 0f..0.5f) { update(layer.copy(letterSpacing = it)) }
-        SliderRow("Y", layer.y, 0.05f..0.95f) { update(layer.copy(y = it)) }
-        SliderRow("X", layer.x, 0.05f..0.95f) { update(layer.copy(x = it)) }
-        SliderRow("ROTATE", layer.rotation, -45f..45f) { update(layer.copy(rotation = it)) }
+        SliderRow(stringResource(R.string.text_size), layer.size, 0.02f..0.30f, resetValue = 0.08f) { update(layer.copy(size = it)) }
+        SliderRow(stringResource(R.string.text_track), layer.letterSpacing, 0f..0.5f, resetValue = 0.15f) { update(layer.copy(letterSpacing = it)) }
+        SliderRow("Y", layer.y, 0.05f..0.95f, resetValue = 0.85f) { update(layer.copy(y = it)) }
+        SliderRow("X", layer.x, 0.05f..0.95f, resetValue = 0.5f) { update(layer.copy(x = it)) }
+        SliderRow(stringResource(R.string.text_rotate), layer.rotation, -45f..45f, resetValue = 0f) { update(layer.copy(rotation = it)) }
 
         Row(
             modifier = Modifier
@@ -364,7 +392,7 @@ fun TextPanel(
             Chip("CREAM", active = layer.color == 0xFFEDE7DC.toInt()) {
                 update(layer.copy(color = 0xFFEDE7DC.toInt()))
             }
-            Chip("DELETE", active = false) {
+            Chip(stringResource(R.string.text_delete), active = false) {
                 val rest = overlays.texts.filterNot { it.id == layer.id }
                 onChange(overlays.copy(texts = rest))
                 rest.firstOrNull()?.let { onSelect(it.id) }
@@ -379,7 +407,10 @@ fun StickerPanel(
     overlays: Overlays,
     onChange: (Overlays) -> Unit,
     modifier: Modifier = Modifier,
+    singleLayerMode: Boolean = false,
 ) {
+    val activeSticker = overlays.stickers.lastOrNull()
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -400,30 +431,74 @@ fun StickerPanel(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(StickerPalette, key = { it }) { glyph ->
+                val selected = singleLayerMode && activeSticker?.emoji == glyph
                 Box(
                     modifier = Modifier
                         .size(42.dp)
                         .clip(RoundedCornerShape(9.dp))
-                        .background(FlowElevated)
-                        .border(1.dp, FlowLine, RoundedCornerShape(9.dp))
+                        .background(if (selected) FlowCream else FlowElevated)
+                        .border(
+                            1.dp,
+                            if (selected) FlowCream else FlowLine,
+                            RoundedCornerShape(9.dp),
+                        )
                         .clickable {
-                            val s = StickerLayer(
-                                id = overlays.nextStickerId(),
-                                emoji = glyph,
-                                x = 0.5f,
-                                y = 0.5f,
-                            )
-                            onChange(overlays.copy(stickers = overlays.stickers + s))
+                            if (singleLayerMode && activeSticker != null) {
+                                onChange(overlays.copy(stickers = listOf(activeSticker.copy(emoji = glyph))))
+                            } else {
+                                val n = overlays.stickers.size
+                                val dx = if (n == 0) 0f else (((n % 5) - 2) * 0.045f)
+                                val dy = if (n == 0) 0f else ((((n / 5) % 3) - 1) * 0.045f)
+                                val s = StickerLayer(
+                                    id = overlays.nextStickerId(),
+                                    emoji = glyph,
+                                    x = (0.5f + dx).coerceIn(0.15f, 0.85f),
+                                    y = (0.5f + dy).coerceIn(0.15f, 0.85f),
+                                )
+                                onChange(overlays.copy(stickers = overlays.stickers + s))
+                            }
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(glyph, color = FlowText, fontSize = 18.sp)
+                    Text(glyph, color = if (selected) Color.Black else FlowText, fontSize = 18.sp)
                 }
             }
         }
 
-        if (overlays.stickers.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
+        if (activeSticker != null) {
+            Spacer(Modifier.height(8.dp))
+            SliderRow(
+                label = stringResource(R.string.sticker_size),
+                value = activeSticker.size,
+                range = 0.04f..0.38f,
+                resetValue = 0.14f,
+            ) { sz ->
+                onChange(
+                    overlays.copy(
+                        stickers = overlays.stickers.map {
+                            if (it.id == activeSticker.id) it.copy(size = sz) else it
+                        },
+                    ),
+                )
+            }
+            SliderRow(
+                label = stringResource(R.string.sticker_rotate),
+                value = activeSticker.rotation,
+                range = -45f..45f,
+                resetValue = 0f,
+            ) { rot ->
+                onChange(
+                    overlays.copy(
+                        stickers = overlays.stickers.map {
+                            if (it.id == activeSticker.id) it.copy(rotation = rot) else it
+                        },
+                    ),
+                )
+            }
+        }
+
+        if (overlays.stickers.isNotEmpty() && !singleLayerMode) {
+            Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -432,16 +507,16 @@ fun StickerPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "${overlays.stickers.size} placed",
+                    text = stringResource(R.string.sticker_placed, overlays.stickers.size),
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 9.sp,
                     color = FlowTextDim,
                     modifier = Modifier.weight(1f),
                 )
-                Chip("REMOVE LAST", active = false) {
+                Chip(stringResource(R.string.sticker_remove_last), active = false) {
                     onChange(overlays.copy(stickers = overlays.stickers.dropLast(1)))
                 }
-                Chip("CLEAR", active = false) {
+                Chip(stringResource(R.string.sticker_clear), active = false) {
                     onChange(overlays.copy(stickers = emptyList()))
                 }
             }

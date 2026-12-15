@@ -45,8 +45,9 @@ class EditHistory(
         }
         if (stack[cursor] == next) return
 
+        val effectiveKey = key ?: inferKey(stack[cursor], next)
         val now = System.currentTimeMillis()
-        val sameKey = key != null && key == lastKey && (now - lastAt) < coalesceMs
+        val sameKey = effectiveKey != null && effectiveKey == lastKey && (now - lastAt) < coalesceMs
 
         if (sameKey) {
             stack[cursor] = next
@@ -60,8 +61,26 @@ class EditHistory(
             cursor = stack.lastIndex
         }
 
-        lastKey = key
+        lastKey = effectiveKey
         lastAt = now
+    }
+
+    /**
+     * Identify which continuous control changed between [prev] and [next] so
+     * dragging any slider coalesces into one undo step even when callers omit [key].
+     */
+    private fun inferKey(prev: EditState, next: EditState): String? = when {
+        prev.copy(lutIntensity = next.lutIntensity) == next -> "lutIntensity"
+        prev.copy(effectIntensity = next.effectIntensity) == next -> "effectIntensity"
+        prev.copy(effectParam = next.effectParam) == next -> "effectParam"
+        prev.copy(adjustments = next.adjustments) == next -> "adjustments"
+        prev.copy(transform = next.transform) == next -> "transform"
+        prev.copy(curves = next.curves) == next -> "curves"
+        prev.copy(hsl = next.hsl) == next -> "hsl"
+        prev.copy(border = next.border) == next -> "border"
+        prev.copy(overlays = next.overlays) == next -> "overlays"
+        prev.copy(layers = next.layers) == next && prev.layers.size == next.layers.size -> "layers"
+        else -> null
     }
 
     fun undo(): EditState? {

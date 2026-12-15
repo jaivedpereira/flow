@@ -18,7 +18,10 @@ object EditClipboard {
         held = state.copy(
             transform = Transform(),
             overlays = Overlays(),
+            spots = emptyList(),
             useMask = false,
+            layers = state.layers.filter { it.content.isAdjustment && it.isRenderable },
+            selectedLayerId = null,
             customLut = null,
             customLutName = null,
         )
@@ -30,9 +33,15 @@ object EditClipboard {
      */
     fun paste(target: EditState): EditState {
         val clip = held ?: return target
+        val keepContent = target.layers.filter { !it.content.isAdjustment }
+        val copiedAdj = clip.layers.mapIndexed { idx, l ->
+            l.copy(id = System.nanoTime() + idx + 1L)
+        }
         return target.copy(
             lutKey = clip.lutKey,
             lutIntensity = clip.lutIntensity,
+            customLut = null,
+            customLutName = null,
             effectId = clip.effectId,
             effectIntensity = clip.effectIntensity,
             effectParam = clip.effectParam,
@@ -43,6 +52,8 @@ object EditClipboard {
             splitShadow = clip.splitShadow,
             splitHighlight = clip.splitHighlight,
             border = clip.border,
+            layers = copiedAdj + keepContent,
+            selectedLayerId = null,
         )
     }
 

@@ -58,7 +58,10 @@ object AlbumStore {
     }
 
     fun create(context: Context, name: String): List<Album> {
-        val albums = load(context) + Album(id = System.currentTimeMillis(), name = name.ifBlank { "Album" })
+        val current = load(context)
+        var id = System.currentTimeMillis()
+        while (current.any { it.id == id }) id++
+        val albums = current + Album(id = id, name = name.trim().ifBlank { "Album" })
         save(context, albums)
         return albums
     }
@@ -78,10 +81,33 @@ object AlbumStore {
     }
 
     fun remove(context: Context, albumId: Long, projectIds: Collection<Long>): List<Album> {
+        val toRemove = projectIds.toSet()
         val albums = load(context).map {
-            if (it.id == albumId) it.copy(projectIds = it.projectIds - projectIds.toSet()) else it
+            if (it.id == albumId) it.copy(projectIds = it.projectIds - toRemove) else it
         }
         save(context, albums)
         return albums
+    }
+
+    /** Remove deleted project ids from every album so stale references never linger. */
+    fun pruneProject(context: Context, projectId: Long): List<Album> =
+        pruneProjects(context, listOf(projectId))
+
+    fun pruneProjects(context: Context, projectIds: Collection<Long>): List<Album> {
+        if (projectIds.isEmpty()) return load(context)
+        val drop = projectIds.toSet()
+        val current = load(context)
+        var changed = false
+        val next = current.map { album ->
+            val filtered = album.projectIds - drop
+            if (filtered.size != album.projectIds.size) {
+                changed = true
+                album.copy(projectIds = filtered)
+            } else {
+                album
+            }
+        }
+        if (changed) save(context, next)
+        return next
     }
 }

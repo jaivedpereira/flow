@@ -146,8 +146,8 @@ fun buildMatrix(
 
     // split tone: shadow = teal(+, cool) / orange(-); highlight = warm(+) / cool(-)
     if (splitShadow != 0f || splitHighlight != 0f) {
-        val sh = splitShadow * 16f
-        val hi = splitHighlight * 16f
+        val sh = splitShadow.coerceIn(-1f, 1f) * 16f
+        val hi = splitHighlight.coerceIn(-1f, 1f) * 16f
         m.postConcat(
             android.graphics.ColorMatrix(
                 floatArrayOf(

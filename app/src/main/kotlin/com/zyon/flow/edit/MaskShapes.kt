@@ -67,7 +67,7 @@ object MaskShapes {
                 mask.values[i] = if (additive) maxOf(mask.values[i], v) else v
             }
         }
-        mask.setHasContent(true)
+        mask.setHasContent(mask.values.any { it > 0.001f })
     }
 
     /** Fill [mask] with a soft radial spotlight centred on start. */
@@ -78,6 +78,7 @@ object MaskShapes {
         val radius = hypot(g.endX - cx, g.endY - cy).coerceAtLeast(0.02f)
         val feather = g.feather.coerceIn(0.02f, 0.98f)
         val inner = (radius * (1f - feather)).coerceAtLeast(0.001f)
+        val span = (radius - inner).coerceAtLeast(1e-5f)
 
         for (y in 0 until mask.height) {
             val ny = (y + 0.5f) / mask.height
@@ -88,7 +89,7 @@ object MaskShapes {
                 var v = when {
                     d <= inner -> 1f
                     d >= radius -> 0f
-                    else -> 1f - ((d - inner) / (radius - inner))
+                    else -> 1f - ((d - inner) / span)
                 }
                 // smoothstep the edge so it never shows a hard ring
                 v = v * v * (3f - 2f * v)
@@ -97,7 +98,7 @@ object MaskShapes {
                 mask.values[i] = if (additive) maxOf(mask.values[i], v) else v
             }
         }
-        mask.setHasContent(true)
+        mask.setHasContent(mask.values.any { it > 0.001f })
     }
 
     /**
@@ -111,32 +112,39 @@ object MaskShapes {
         maxV: Float,
         feather: Float = 0.12f,
     ) {
-        val w = src.width
-        val h = src.height
-        val px = IntArray(w * h)
-        src.getPixels(px, 0, w, 0, 0, w, h)
+        if (src.width <= 0 || src.height <= 0 || mask.width <= 0 || mask.height <= 0) return
+        // Downscale to the mask grid first so we never allocate a full-frame IntArray
+        // on a 12 MP photo just to sample 192x144 pixels.
+        val sampleBmp = if (src.width != mask.width || src.height != mask.height) {
+            android.graphics.Bitmap.createScaledBitmap(src, mask.width, mask.height, true)
+        } else {
+            src
+        }
+        val px = IntArray(mask.width * mask.height)
+        try {
+            sampleBmp.getPixels(px, 0, mask.width, 0, 0, mask.width, mask.height)
+        } finally {
+            if (sampleBmp !== src) sampleBmp.recycle()
+        }
 
         val lo = minOf(minV, maxV)
         val hi = maxOf(minV, maxV)
         val f = feather.coerceIn(0.01f, 0.5f)
+        val inv255 = 1f / 255f
 
-        for (y in 0 until mask.height) {
-            val sy = (y.toFloat() / mask.height * h).toInt().coerceIn(0, h - 1)
-            for (x in 0 until mask.width) {
-                val sx = (x.toFloat() / mask.width * w).toInt().coerceIn(0, w - 1)
-                val p = px[sy * w + sx]
-                val r = ((p shr 16) and 0xFF) / 255f
-                val g = ((p shr 8) and 0xFF) / 255f
-                val b = (p and 0xFF) / 255f
-                val luma = r * 0.299f + g * 0.587f + b * 0.114f
+        for (i in px.indices) {
+            val p = px[i]
+            val r = ((p shr 16) and 0xFF) * inv255
+            val g = ((p shr 8) and 0xFF) * inv255
+            val b = (p and 0xFF) * inv255
+            val luma = r * 0.299f + g * 0.587f + b * 0.114f
 
-                var v = 1f
-                if (luma < lo) v = ((luma - (lo - f)) / f).coerceIn(0f, 1f)
-                else if (luma > hi) v = 1f - ((luma - hi) / f).coerceIn(0f, 1f)
-                mask.values[y * mask.width + x] = v
-            }
+            var v = 1f
+            if (luma < lo) v = ((luma - (lo - f)) / f).coerceIn(0f, 1f)
+            else if (luma > hi) v = 1f - ((luma - hi) / f).coerceIn(0f, 1f)
+            mask.values[i] = v
         }
-        mask.setHasContent(true)
+        mask.setHasContent(mask.values.any { it > 0.001f })
     }
 
     /**
@@ -150,42 +158,47 @@ object MaskShapes {
         tolerance: Float = 30f,
         satFloor: Float = 0.12f,
     ) {
-        val w = src.width
-        val h = src.height
-        val px = IntArray(w * h)
-        src.getPixels(px, 0, w, 0, 0, w, h)
+        if (src.width <= 0 || src.height <= 0 || mask.width <= 0 || mask.height <= 0) return
+        val sampleBmp = if (src.width != mask.width || src.height != mask.height) {
+            android.graphics.Bitmap.createScaledBitmap(src, mask.width, mask.height, true)
+        } else {
+            src
+        }
+        val px = IntArray(mask.width * mask.height)
+        try {
+            sampleBmp.getPixels(px, 0, mask.width, 0, 0, mask.width, mask.height)
+        } finally {
+            if (sampleBmp !== src) sampleBmp.recycle()
+        }
 
         val tol = tolerance.coerceIn(2f, 180f)
-        for (y in 0 until mask.height) {
-            val sy = (y.toFloat() / mask.height * h).toInt().coerceIn(0, h - 1)
-            for (x in 0 until mask.width) {
-                val sx = (x.toFloat() / mask.width * w).toInt().coerceIn(0, w - 1)
-                val p = px[sy * w + sx]
-                val r = ((p shr 16) and 0xFF) / 255f
-                val g = ((p shr 8) and 0xFF) / 255f
-                val b = (p and 0xFF) / 255f
+        val inv255 = 1f / 255f
+        for (i in px.indices) {
+            val p = px[i]
+            val r = ((p shr 16) and 0xFF) * inv255
+            val g = ((p shr 8) and 0xFF) * inv255
+            val b = (p and 0xFF) * inv255
 
-                val mx = maxOf(r, maxOf(g, b))
-                val mn = minOf(r, minOf(g, b))
-                val delta = mx - mn
-                if (mx <= 0.001f || delta / mx < satFloor) {
-                    mask.values[y * mask.width + x] = 0f
-                    continue
-                }
-                var hue = when {
-                    mx == r -> 60f * (((g - b) / delta) % 6f)
-                    mx == g -> 60f * (((b - r) / delta) + 2f)
-                    else -> 60f * (((r - g) / delta) + 4f)
-                }
-                if (hue < 0f) hue += 360f
-
-                var d = kotlin.math.abs(hue - targetDeg) % 360f
-                if (d > 180f) d = 360f - d
-                val v = if (d >= tol) 0f else 0.5f * (1f + kotlin.math.cos(Math.PI.toFloat() * d / tol))
-                mask.values[y * mask.width + x] = v
+            val mx = maxOf(r, maxOf(g, b))
+            val mn = minOf(r, minOf(g, b))
+            val delta = mx - mn
+            if (mx <= 0.001f || delta / mx < satFloor) {
+                mask.values[i] = 0f
+                continue
             }
+            var hue = when {
+                mx == r -> 60f * (((g - b) / delta) % 6f)
+                mx == g -> 60f * (((b - r) / delta) + 2f)
+                else -> 60f * (((r - g) / delta) + 4f)
+            }
+            if (hue < 0f) hue += 360f
+
+            var d = kotlin.math.abs(hue - targetDeg) % 360f
+            if (d > 180f) d = 360f - d
+            val v = if (d >= tol) 0f else 0.5f * (1f + kotlin.math.cos(Math.PI.toFloat() * d / tol))
+            mask.values[i] = v
         }
-        mask.setHasContent(true)
+        mask.setHasContent(mask.values.any { it > 0.001f })
     }
 
     /** Angle and length of the linear handle, for drawing it in the UI. */
@@ -203,14 +216,14 @@ object MaskDrawing {
 
     /** Rough coverage percentage, shown as a readout while editing. */
     fun coverage(mask: MaskData): Int {
-        if (!mask.hasContent()) return 0
+        if (!mask.hasContent() || mask.values.isEmpty()) return 0
         var sum = 0f
         for (v in mask.values) sum += v
         return ((sum / mask.values.size) * 100f).toInt().coerceIn(0, 100)
     }
 
     /** Distance helper used by the brush to size the dab. */
-    fun normalizedRadius(px: Float, mask: MaskData): Float = px / min(mask.width, mask.height)
+    fun normalizedRadius(px: Float, mask: MaskData): Float = px / min(mask.width, mask.height).coerceAtLeast(1)
 
     fun cosAt(deg: Float): Float = cos(Math.toRadians(deg.toDouble()).toFloat())
     fun sinAt(deg: Float): Float = sin(Math.toRadians(deg.toDouble()).toFloat())

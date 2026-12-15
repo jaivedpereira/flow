@@ -30,8 +30,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +43,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zyon.flow.edit.Effect
@@ -79,7 +84,7 @@ fun EffectsPanel(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .width(64.dp)
+                        .width(66.dp)
                         .clickable { onSelect(e) },
                 ) {
                     Box(
@@ -124,6 +129,7 @@ fun EffectsPanel(
                         fontSize = 8.sp,
                         color = if (selected) FlowText else FlowTextDim,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     )
@@ -137,11 +143,13 @@ fun EffectsPanel(
             ParamRow(
                 label = effect.paramLabel.ifBlank { "Amount" }.uppercase(),
                 value = effectParam,
+                resetValue = effect.paramDefault,
                 onChange = onParamChange,
             )
             ParamRow(
-                label = "INTENSITY",
+                label = stringResource(R.string.effects_intensity),
                 value = effectIntensity,
+                resetValue = 1f,
                 onChange = onIntensityChange,
                 accent = true,
             )
@@ -162,9 +170,12 @@ fun EffectsPanel(
 private fun ParamRow(
     label: String,
     value: Float,
+    resetValue: Float = 0.5f,
     onChange: (Float) -> Unit,
     accent: Boolean = false,
 ) {
+    val latestOnChange by rememberUpdatedState(onChange)
+    val latestReset by rememberUpdatedState(resetValue)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -177,7 +188,13 @@ private fun ParamRow(
             fontSize = 9.sp,
             letterSpacing = 1.2.sp,
             color = if (accent) FlowCream else FlowTextDim,
-            modifier = Modifier.width(74.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .width(78.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { latestOnChange(latestReset) })
+                },
         )
         androidx.compose.material3.Slider(
             value = value,
@@ -196,7 +213,11 @@ private fun ParamRow(
             fontSize = 10.sp,
             color = if (accent) FlowCream else FlowTextDim,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(30.dp),
+            modifier = Modifier
+                .width(30.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { latestOnChange(latestReset) })
+                },
         )
     }
 }

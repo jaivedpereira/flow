@@ -28,6 +28,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -41,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.zyon.flow.edit.Adjustments
 import com.zyon.flow.edit.Preset
 import com.zyon.flow.edit.Presets
+import com.zyon.flow.edit.hasAnyChange
 import com.zyon.flow.edit.swatchColor
 import com.zyon.flow.ui.theme.FlowCream
 import com.zyon.flow.ui.theme.FlowElevated
@@ -158,6 +161,8 @@ fun AdjustRow(
     modifier: Modifier = Modifier,
     onChange: (Float) -> Unit,
 ) {
+    val latestOnChange by rememberUpdatedState(onChange)
+    val active = kotlin.math.abs(value) > 0.005f
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -167,14 +172,18 @@ fun AdjustRow(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = FlowTextDim,
-            modifier = Modifier.width(88.dp),
+            color = if (active) FlowCream else FlowTextDim,
+            modifier = Modifier
+                .width(88.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { latestOnChange(0f) })
+                },
         )
         Slider(
             value = value,
             onValueChange = onChange,
             modifier = Modifier.weight(1f).pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = { onChange(0f) })
+                detectTapGestures(onDoubleTap = { latestOnChange(0f) })
             },
             valueRange = -1f..1f,
             colors = SliderDefaults.colors(
@@ -186,9 +195,13 @@ fun AdjustRow(
         Text(
             text = (value * 100).toInt().toString(),
             style = MaterialTheme.typography.labelSmall,
-            color = FlowTextDim,
+            color = if (active) FlowCream else FlowTextDim,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(38.dp),
+            modifier = Modifier
+                .width(38.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { latestOnChange(0f) })
+                },
         )
     }
 }
@@ -201,6 +214,8 @@ fun UnitAdjustRow(
     modifier: Modifier = Modifier,
     onChange: (Float) -> Unit,
 ) {
+    val latestOnChange by rememberUpdatedState(onChange)
+    val active = value > 0.005f
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -210,15 +225,19 @@ fun UnitAdjustRow(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = FlowTextDim,
-            modifier = Modifier.width(88.dp),
+            color = if (active) FlowCream else FlowTextDim,
+            modifier = Modifier
+                .width(88.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { latestOnChange(0f) })
+                },
         )
         Slider(
             value = value,
             onValueChange = onChange,
             // double tap resets, the interaction people expect from a slider
             modifier = Modifier.weight(1f).pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = { onChange(0f) })
+                detectTapGestures(onDoubleTap = { latestOnChange(0f) })
             },
             valueRange = 0f..1f,
             colors = SliderDefaults.colors(
@@ -230,9 +249,13 @@ fun UnitAdjustRow(
         Text(
             text = (value * 100).toInt().toString(),
             style = MaterialTheme.typography.labelSmall,
-            color = FlowTextDim,
+            color = if (active) FlowCream else FlowTextDim,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(38.dp),
+            modifier = Modifier
+                .width(38.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { latestOnChange(0f) })
+                },
         )
     }
 }
@@ -270,10 +293,8 @@ fun FlowTabs(
     }
 }
 
-/** Helper so callers can zero out adjustments. */
-fun Adjustments.isNeutral(): Boolean =
-    exposure == 0f && contrast == 0f && saturation == 0f &&
-        warmth == 0f && fade == 0f && vignette == 0f && grain == 0f
+/** Helper so callers can check if all adjustments are zeroed out. */
+fun Adjustments.isNeutral(): Boolean = !hasAnyChange()
 
 /** Minimal X drawn with strokes — no system icon, matches the editorial line work. */
 @Composable

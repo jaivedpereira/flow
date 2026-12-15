@@ -49,10 +49,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zyon.flow.R
 import com.zyon.flow.ui.theme.FlowCream
 import com.zyon.flow.ui.theme.FlowText
 import com.zyon.flow.ui.theme.FlowTextDim
@@ -85,7 +88,14 @@ fun RenderOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0A0A0D).copy(alpha = 0.86f)),
+            .background(Color(0xFF0A0A0D).copy(alpha = 0.86f))
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         if (preview != null) {
@@ -232,14 +242,16 @@ private fun ProgressBar(progress: Float?) {
     }
 }
 
+@Composable
 private fun stageLabel(stage: RenderStage): String = when (stage) {
-    RenderStage.PREPARING -> "Preparando"
-    RenderStage.RENDERING -> "Renderizando"
-    RenderStage.WRITING -> "Gravando"
+    RenderStage.PREPARING -> stringResource(R.string.render_preparing)
+    RenderStage.RENDERING -> stringResource(R.string.render_rendering)
+    RenderStage.WRITING -> stringResource(R.string.render_writing)
 }
 
+@Composable
 private fun stageHint(stage: RenderStage): String = when (stage) {
-    RenderStage.PREPARING -> "carregando a foto em tamanho real"
-    RenderStage.RENDERING -> "aplicando camadas e ajustes"
-    RenderStage.WRITING -> "salvando na galeria"
+    RenderStage.PREPARING -> stringResource(R.string.render_preparing_hint)
+    RenderStage.RENDERING -> stringResource(R.string.render_rendering_hint)
+    RenderStage.WRITING -> stringResource(R.string.render_writing_hint)
 }
