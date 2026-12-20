@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zyon.flow.R
 import com.zyon.flow.edit.AlbumStore
+import com.zyon.flow.edit.AppLanguage
+import com.zyon.flow.edit.AppLocale
 import com.zyon.flow.edit.MaskStore
 import com.zyon.flow.edit.PhotoStore
 import com.zyon.flow.edit.ProjectStore
@@ -82,9 +84,13 @@ private data class StorageSummary(
 )
 
 @Composable
-fun AboutScreen(onBack: () -> Unit) {
+fun AboutScreen(
+    onBack: () -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var activeLanguage by remember { mutableStateOf(AppLocale.current(context)) }
 
     val version = remember {
         runCatching {
@@ -157,6 +163,14 @@ fun AboutScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(14.dp))
             BrandBlock(version)
             Spacer(Modifier.height(22.dp))
+            LanguageBlock(
+                selected = activeLanguage,
+                onSelect = { lang ->
+                    activeLanguage = lang
+                    onSelectLanguage(lang)
+                },
+            )
+            Spacer(Modifier.height(18.dp))
             StorageBlock(
                 summary = storage,
                 statusMessage = cacheMsg,
@@ -226,6 +240,71 @@ private fun BrandBlock(version: String) {
             fontSize = 10.sp,
             letterSpacing = 0.5.sp,
         )
+    }
+}
+
+@Composable
+private fun LanguageBlock(
+    selected: AppLanguage,
+    onSelect: (AppLanguage) -> Unit,
+) {
+    Card {
+        SectionLabel(stringResource(R.string.lib_about_language_title))
+        Text(
+            text = stringResource(R.string.lib_about_language_hint),
+            color = FlowTextDim,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+        )
+        Spacer(Modifier.height(12.dp))
+        val rows = AppLanguage.entries.chunked(2)
+        rows.forEachIndexed { rowIdx, pair ->
+            if (rowIdx > 0) Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                pair.forEach { lang ->
+                    val isSelected = lang == selected
+                    val label = if (lang == AppLanguage.SYSTEM) {
+                        stringResource(R.string.lang_system)
+                    } else {
+                        lang.nativeName
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isSelected) FlowCream else FlowElevated)
+                            .border(
+                                1.dp,
+                                if (isSelected) FlowCream else FlowLine,
+                                RoundedCornerShape(10.dp),
+                            )
+                            .clickable { onSelect(lang) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSelected) Color.Black else FlowText,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                        if (isSelected) {
+                            Text(
+                                text = "✓",
+                                color = Color.Black,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
     }
 }
 

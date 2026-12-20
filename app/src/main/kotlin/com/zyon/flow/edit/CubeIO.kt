@@ -119,4 +119,198 @@ object CubeIO {
         val last = uri.lastPathSegment ?: "imported.cube"
         return last.substringBeforeLast('.').ifBlank { "Imported" }
     }
+
+    /** True when the state contains any colour grading/LUT/curve/HSL change worth baking to .cube. */
+    fun hasBakeableLook(state: EditState, baseLut: Lut?): Boolean {
+        if (baseLut != null && state.lutIntensity > 0.004f) return true
+        if (state.presetId != "original") return true
+        val a = state.adjustments
+        if (a.exposure != 0f || a.contrast != 0f || a.saturation != 0f || a.warmth != 0f ||
+            a.fade != 0f || a.highlights != 0f || a.shadows != 0f || a.whites != 0f ||
+            a.blacks != 0f || a.vibrance != 0f || a.hueShift != 0f
+        ) return true
+        if (kotlin.math.abs(state.splitShadow) >= 0.004f || kotlin.math.abs(state.splitHighlight) >= 0.004f) return true
+        if (!state.colorGrading.isIdentity) return true
+        if (!state.curves.isIdentity || !state.hsl.isIdentity) return true
+        return state.layers.any {
+            it.isRenderable && (it.content == LayerContent.CUBE || it.content == LayerContent.COLOUR)
+        }
+    }
+
+    /**
+     * Bake the complete colour pipeline of [state] — base cube, preset + colour
+     * matrix, tone controls, split tone, 3-way colour wheels, tone curves, 8-band
+     * HSL, and CUBE/COLOUR adjustment layers (with their blend modes and opacity)
+     * — into a standard 3D [Lut] ready to export as `.cube` for Resolve, Lightroom,
+     * Premiere, or OBS.
+     */
+    fun bakeFullLook(
+        state: EditState,
+        baseLut: Lut? = null,
+        lutResolver: (String) -> Lut? = { null },
+        size: Int = 17,
+    ): Lut {
+        val safeSize = size.coerceAtLeast(2)
+        val data = FloatArray(safeSize * safeSize * safeSize * 3)
+        val maxIdx = (safeSize - 1).toFloat()
+
+        val adj = state.adjustments
+        val baseMatrix = buildColorMatrixValues(state.preset, adj)
+        val hasBaseMatrix = !isIdentityColorMatrix(baseMatrix)
+        val (baseHueCos, baseHueSin) = BlendMath.hueCosSin(adj.hueShift)
+        val baseGrading = if (state.colorGrading.isIdentity) null else state.colorGrading.prepared()
+        val hasBaseTone = kotlin.math.abs(adj.highlights) >= 0.004f ||
+            kotlin.math.abs(adj.shadows) >= 0.004f ||
+            kotlin.math.abs(adj.vibrance) >= 0.004f ||
+            kotlin.math.abs(adj.hueShift) >= 0.004f ||
+            kotlin.math.abs(adj.whites) >= 0.004f ||
+            kotlin.math.abs(adj.blacks) >= 0.004f ||
+            kotlin.math.abs(state.splitShadow) >= 0.004f ||
+            kotlin.math.abs(state.splitHighlight) >= 0.004f ||
+            baseGrading != null
+
+        val hasCurves = !state.curves.isIdentity
+        val mLut = if (hasCurves) state.curves.master.lut() else null
+        val rLut = if (hasCurves) state.curves.red.lut() else null
+        val gLut = if (hasCurves) state.curves.green.lut() else null
+        val bLut = if (hasCurves) state.curves.blue.lut() else null
+        val hslPrep = if (!state.hsl.isIdentity) state.hsl.prepare() else null
+
+        // Pre-resolve colour/cube adjustment layers once outside the 17^3 lattice loop.
+        val resolvedLayers = state.layers.mapNotNull { layer ->
+            if (!layer.isRenderable) return@mapNotNull null
+            when (layer.content) {
+                LayerContent.CUBE -> {
+                    val l = layer.lutKey?.let(lutResolver) ?: return@mapNotNull null
+                    Triple(layer, l, null as FloatArray?)
+                }
+                LayerContent.COLOUR -> {
+                    val m = buildColorMatrixValues(Preset("layer", "Layer"), layer.adjustments)
+                    Triple(layer, null as Lut?, m)
+                }
+                else -> null
+            }
+        }
+
+        val tmp = FloatArray(3)
+        val blended = FloatArray(3)
+        val inv255 = 1f / 255f
+        var ptr = 0
+
+        for (bi in 0 until safeSize) {
+            val b0 = bi / maxIdx
+            for (gi in 0 until safeSize) {
+                val g0 = gi / maxIdx
+                for (ri in 0 until safeSize) {
+                    var r = ri / maxIdx
+                    var g = g0
+                    var b = b0
+
+                    // 1. Base cube
+                    if (baseLut != null && state.lutIntensity > 0.004f) {
+                        val s = state.lutIntensity.coerceIn(0f, 1f)
+                        baseLut.sampleInto(r, g, b, tmp)
+                        r = (r + (tmp[0].coerceIn(0f, 1f) - r) * s).coerceIn(0f, 1f)
+                        g = (g + (tmp[1].coerceIn(0f, 1f) - g) * s).coerceIn(0f, 1f)
+                        b = (b + (tmp[2].coerceIn(0f, 1f) - b) * s).coerceIn(0f, 1f)
+                    }
+
+                    // 2. Base colour matrix
+                    if (hasBaseMatrix) {
+                        applyColorMatrixRgb(baseMatrix, r, g, b, tmp)
+                        r = tmp[0]; g = tmp[1]; b = tmp[2]
+                    }
+
+                    // 3. Base tone + split tone + 3-way colour grading
+                    if (hasBaseTone) {
+                        BlendMath.applyToneRgb(
+                            rIn = r, gIn = g, bIn = b,
+                            highlights = adj.highlights,
+                            shadows = adj.shadows,
+                            vibrance = adj.vibrance,
+                            hueShift = adj.hueShift,
+                            hueCos = baseHueCos,
+                            hueSin = baseHueSin,
+                            whites = adj.whites,
+                            blacks = adj.blacks,
+                            splitShadow = state.splitShadow,
+                            splitHighlight = state.splitHighlight,
+                            grading = baseGrading,
+                            out = tmp,
+                        )
+                        r = tmp[0]; g = tmp[1]; b = tmp[2]
+                    }
+
+                    // 4. Tone curves
+                    if (hasCurves && mLut != null && rLut != null && gLut != null && bLut != null) {
+                        val ri8 = (r * 255f + 0.5f).toInt().coerceIn(0, 255)
+                        val gi8 = (g * 255f + 0.5f).toInt().coerceIn(0, 255)
+                        val bi8 = (b * 255f + 0.5f).toInt().coerceIn(0, 255)
+                        r = rLut[mLut[ri8]] * inv255
+                        g = gLut[mLut[gi8]] * inv255
+                        b = bLut[mLut[bi8]] * inv255
+                    }
+
+                    // 5. Selective HSL
+                    if (hslPrep != null) {
+                        hslPrep.applyRgb(r, g, b, tmp)
+                        r = tmp[0]; g = tmp[1]; b = tmp[2]
+                    }
+
+                    // 6. CUBE and COLOUR adjustment layers in stack order
+                    for ((layer, layerLut, layerMatrix) in resolvedLayers) {
+                        if (layer.content == LayerContent.CUBE && layerLut != null) {
+                            layerLut.sampleInto(r, g, b, tmp)
+                            BlendMath.blendRgb(
+                                r, g, b,
+                                tmp[0].coerceIn(0f, 1f),
+                                tmp[1].coerceIn(0f, 1f),
+                                tmp[2].coerceIn(0f, 1f),
+                                layer.blendMode,
+                                layer.strength,
+                                blended,
+                            )
+                            r = blended[0]; g = blended[1]; b = blended[2]
+                        } else if (layer.content == LayerContent.COLOUR && layerMatrix != null) {
+                            var lr = r; var lg = g; var lb = b
+                            if (!isIdentityColorMatrix(layerMatrix)) {
+                                applyColorMatrixRgb(layerMatrix, lr, lg, lb, tmp)
+                                lr = tmp[0]; lg = tmp[1]; lb = tmp[2]
+                            }
+                            val la = layer.adjustments
+                            val (lhCos, lhSin) = BlendMath.hueCosSin(la.hueShift)
+                            BlendMath.applyToneRgb(
+                                rIn = lr, gIn = lg, bIn = lb,
+                                highlights = la.highlights,
+                                shadows = la.shadows,
+                                vibrance = la.vibrance,
+                                hueShift = la.hueShift,
+                                hueCos = lhCos,
+                                hueSin = lhSin,
+                                whites = la.whites,
+                                blacks = la.blacks,
+                                splitShadow = 0f,
+                                splitHighlight = 0f,
+                                grading = null,
+                                out = tmp,
+                            )
+                            BlendMath.blendRgb(
+                                r, g, b,
+                                tmp[0], tmp[1], tmp[2],
+                                layer.blendMode,
+                                layer.opacity,
+                                blended,
+                            )
+                            r = blended[0]; g = blended[1]; b = blended[2]
+                        }
+                    }
+
+                    data[ptr++] = r.coerceIn(0f, 1f)
+                    data[ptr++] = g.coerceIn(0f, 1f)
+                    data[ptr++] = b.coerceIn(0f, 1f)
+                }
+            }
+        }
+        return Lut(safeSize, data)
+    }
 }

@@ -65,6 +65,8 @@ data class Project(
     val updatedAt: Long,
     val splitShadow: Float = 0f,
     val splitHighlight: Float = 0f,
+    val colorGradingJson: String = "",
+    val maskTarget: String = MaskTarget.EFFECT.name,
 ) {
     fun toState(): EditState = EditState(
         presetId = presetId,
@@ -97,6 +99,7 @@ data class Project(
         ),
         splitShadow = splitShadow,
         splitHighlight = splitHighlight,
+        colorGrading = ColorGrading.decode(colorGradingJson),
         transform = Transform(
             rotation = rotation,
             flipH = flipH,
@@ -110,6 +113,7 @@ data class Project(
         hsl = CurveCodec.decodeHsl(hslJson),
         border = Border(width = borderWidth, color = borderColor, rounded = borderRounded),
         useMask = useMask,
+        maskTarget = runCatching { MaskTarget.valueOf(maskTarget) }.getOrDefault(MaskTarget.EFFECT),
         layers = LayerCodec.decode(layersJson),
     )
 
@@ -191,6 +195,8 @@ data class Project(
             updatedAt = System.currentTimeMillis(),
             splitShadow = state.splitShadow,
             splitHighlight = state.splitHighlight,
+            colorGradingJson = ColorGrading.encode(state.colorGrading),
+            maskTarget = state.maskTarget.name,
         )
     }
 }
@@ -336,6 +342,8 @@ object ProjectStore {
         updatedAt = o.optLong("updatedAt", 0L),
         splitShadow = o.optDouble("splitShadow", 0.0).toFloat(),
         splitHighlight = o.optDouble("splitHighlight", 0.0).toFloat(),
+        colorGradingJson = o.optString("colorGrading", ""),
+        maskTarget = o.optString("maskTarget", MaskTarget.EFFECT.name),
     )
 
     fun save(context: Context, projects: List<Project>) {
@@ -389,6 +397,8 @@ object ProjectStore {
                     put("updatedAt", p.updatedAt)
                     put("splitShadow", p.splitShadow.toDouble())
                     put("splitHighlight", p.splitHighlight.toDouble())
+                    put("colorGrading", p.colorGradingJson)
+                    put("maskTarget", p.maskTarget)
                 },
             )
         }

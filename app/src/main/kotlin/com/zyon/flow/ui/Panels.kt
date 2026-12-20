@@ -422,12 +422,14 @@ private fun ActionChip(label: String, onClick: () -> Unit) {
 fun RecipePanel(
     recipes: List<Recipe>,
     clipboardHasContent: Boolean,
+    canExportCube: Boolean = false,
     modifier: Modifier = Modifier,
     onApply: (Recipe) -> Unit,
     onSave: () -> Unit,
     onDelete: (Recipe) -> Unit,
     onCopyLook: () -> Unit,
     onPasteLook: () -> Unit,
+    onExportCube: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -452,6 +454,10 @@ fun RecipePanel(
             MiniAction(stringResource(R.string.look_copy), true, onCopyLook)
             Spacer(Modifier.width(6.dp))
             MiniAction(stringResource(R.string.look_paste), clipboardHasContent, onPasteLook)
+            if (onExportCube != null) {
+                Spacer(Modifier.width(6.dp))
+                MiniAction(stringResource(R.string.recipe_export_cube), canExportCube, onExportCube)
+            }
             Spacer(Modifier.width(8.dp))
             Box(
                 modifier = Modifier

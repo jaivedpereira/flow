@@ -137,6 +137,19 @@ data class Overlays(
         return out
     }
 
+    /** Render onto a transparent bitmap so callers can composite with any [LayerBlendMode]. */
+    fun renderTransparent(
+        width: Int,
+        height: Int,
+        customTypeface: ((String?, Boolean) -> Typeface?)? = null,
+    ): Bitmap {
+        val blank = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        if (isEmpty) return blank
+        val out = apply(blank, customTypeface)
+        if (out !== blank) blank.recycle()
+        return out
+    }
+
     fun nextTextId(): Long = (texts.maxOfOrNull { it.id } ?: 0L) + 1
     fun nextStickerId(): Long = (stickers.maxOfOrNull { it.id } ?: 0L) + 1
 }

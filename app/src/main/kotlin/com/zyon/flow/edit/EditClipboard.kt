@@ -51,6 +51,7 @@ object EditClipboard {
             hsl = clip.hsl,
             splitShadow = clip.splitShadow,
             splitHighlight = clip.splitHighlight,
+            colorGrading = clip.colorGrading,
             border = clip.border,
             layers = copiedAdj + keepContent,
             selectedLayerId = null,

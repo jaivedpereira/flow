@@ -24,6 +24,7 @@ object LayerCodec {
                     put("visible", l.visible)
                     put("locked", l.locked)
                     put("opacity", l.opacity.toDouble())
+                    put("blendMode", l.blendMode.name)
 
                     put("lutKey", l.lutKey ?: JSONObject.NULL)
                     put("lutName", l.lutName ?: JSONObject.NULL)
@@ -172,12 +173,17 @@ object LayerCodec {
                     )
                 }
 
+                val blendMode = runCatching {
+                    LayerBlendMode.valueOf(o.optString("blendMode", "NORMAL"))
+                }.getOrDefault(LayerBlendMode.NORMAL)
+
                 PhotoLayer(
                     id = o.optLong("id", 0L),
                     content = content,
                     visible = o.optBoolean("visible", true),
                     locked = o.optBoolean("locked", false),
                     opacity = o.optDouble("opacity", 1.0).toFloat(),
+                    blendMode = blendMode,
                     lutKey = o.optString("lutKey", "").ifBlank { null },
                     lutName = o.optString("lutName", "").ifBlank { null },
                     lutIntensity = o.optDouble("lutIntensity", 1.0).toFloat(),

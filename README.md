@@ -15,7 +15,7 @@
 [![Compose](https://img.shields.io/badge/Jetpack%20Compose-1.12-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![License](https://img.shields.io/badge/License-GPL%20v3-EDE7DC?style=flat-square)](LICENSE)
 
-[![Release](https://img.shields.io/badge/APK-v1.7-EDE7DC?style=flat-square&logo=android&logoColor=black)](https://github.com/jaivedpereira/flow/releases)
+[![Release](https://img.shields.io/badge/APK-v1.8-EDE7DC?style=flat-square&logo=android&logoColor=black)](https://github.com/jaivedpereira/flow/releases)
 [![Cubes](https://img.shields.io/badge/3D%20LUTs-269-EDE7DC?style=flat-square)](#the-cube-pipeline)
 [![Effects](https://img.shields.io/badge/Effects-17-EDE7DC?style=flat-square)](#effects)
 [![Offline](https://img.shields.io/badge/Network-none-EDE7DC?style=flat-square)](#privacy)
@@ -112,9 +112,10 @@ several albums and deleting an album never touches a photo.
 ### About
 
 Version is read from the package at runtime, never typed by hand, so it cannot
-drift from the build you are actually running. Includes a local **Storage & Cache**
-breakdown (projects, imported copies, masks, recipes/albums) with one-tap cache
-and orphan cleanup.
+drift from the build you are actually running. Includes an **in-app language
+switcher** (System, English, Português, Español, Français, Deutsch) and a local
+**Storage & Cache** breakdown (projects, imported copies, masks, recipes/albums)
+with one-tap cache and orphan cleanup.
 
 ---
 
@@ -124,17 +125,17 @@ Twelve tabs, in the order you would reach for them.
 
 | Tab | What it holds |
 |---|---|
-| **Cubes** | 269 built-in LUTs with search, 16 tags, `★` favourites, live multi-cube stacking, and merged `.cube` import/export |
-| **Efeitos** | 17 artistic effects (including Duotone, Orton, Light Leak, Tilt-Shift), masks, and spot removal |
-| **Ajustes** | Exposure → blacks, dehaze, texture, noise, live **RGB + luminance histogram**, clipping warnings, and section reset |
+| **Cubes** | 269 built-in LUTs with search, 16 tags, `★` favourites, live multi-cube stacking, `.cube` import, and full-look `.cube` baking |
+| **Efeitos** | 17 artistic effects (including Duotone, Orton, Light Leak, Tilt-Shift), targetable masks (Effects / Adjustments / Both), and spot removal |
+| **Ajustes** | Exposure → blacks, dehaze, texture, scale-aware clarity, noise, **3-way colour wheels** (shadows / midtones / highlights + balance), live **RGB + luminance histogram**, clipping warnings, and section reset |
 | **Curvas** | Master + RGB curves, monotone cubic, save your own sets |
 | **HSL** | 8 colour bands × hue / saturation / luminance |
-| **Texto** | Captions with custom fonts, drop shadows, and on-canvas drag (base & layers) |
-| **Adesivo** | Stickers with size/rotation controls, draggable on the canvas (base & layers) |
-| **Camadas** | The layer stack with inline opacity control |
+| **Texto** | Captions with custom fonts, drop shadows, blend modes, and on-canvas drag (base & layers) |
+| **Adesivo** | Stickers with size/rotation controls, blend modes, draggable on the canvas (base & layers) |
+| **Camadas** | True bottom-to-top layer stack with 6 blend modes (Normal, Multiply, Screen, Overlay, Soft Light, Luminosity) and inline opacity |
 | **Cortar** | Aspect, rotate, mirror, straighten, perspective |
 | **Moldura** | Border width, colour, corner radius |
-| **Receita** | Full look recipes (cubes, stacked layers, effects, adjustments, curves, HSL, border), batch-ready, plus copy / paste |
+| **Receita** | Full look recipes (cubes, colour wheels, stacked layers, effects, adjustments, curves, HSL, border), `.cube` look export, batch-ready, plus copy / paste |
 | **Split** | Instant-touch draggable before / after divider |
 
 Plus, on every screen: **EXIF-aware photo loading**, **undo / redo** (auto-coalesced
@@ -269,8 +270,8 @@ Seventeen, and each one is an algorithm rather than a preset.
 
 **Ascii** — luminance to a character ramp
 **Dither** — Floyd–Steinberg error diffusion
-**Bayer** — ordered 4×4 dithering
-**Halftone** — rotated dot screen
+**Bayer** — ordered 8×8 dithering
+**Halftone** — dot screen
 **Pixelate** — block averaging
 **Posterize** — quantised levels
 **CRT** — scanlines with phosphor falloff
@@ -279,10 +280,10 @@ Seventeen, and each one is an algorithm rather than a preset.
 
 </td><td valign="top" width="50%">
 
-**Chroma** — per-channel radial shift
+**Chroma** — per-channel RGB split
 **Halation** — red-halo bloom off highlights
 **Bloom** — threshold bloom
-**Noise** — colour grain
+**Noise** — colour film grain
 **Datamosh** — block displacement
 **Threshold** — hard luminance cut
 **Light Leak** — 5 warm 35mm analog film leaks

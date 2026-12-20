@@ -35,6 +35,8 @@ data class PhotoLayer(
     val locked: Boolean = false,
     /** 0..1, blends this layer's contribution over what is already there. */
     val opacity: Float = 1f,
+    /** Compositing blend mode for this layer. */
+    val blendMode: LayerBlendMode = LayerBlendMode.NORMAL,
 
     // ---- CUBE
     val lutKey: String? = null,

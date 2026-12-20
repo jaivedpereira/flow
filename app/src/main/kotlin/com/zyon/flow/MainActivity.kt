@@ -5,6 +5,7 @@
 
 package com.zyon.flow
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -19,9 +20,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.IntentCompat
+import com.zyon.flow.edit.AppLanguage
+import com.zyon.flow.edit.AppLocale
 import com.zyon.flow.edit.PhotoStore
 import com.zyon.flow.edit.Prefs
 import com.zyon.flow.edit.Project
@@ -36,6 +40,10 @@ import com.zyon.flow.ui.theme.FlowTheme
 class MainActivity : ComponentActivity() {
     private var incomingUri by mutableStateOf<Uri?>(null)
     private var incomingSeq by mutableIntStateOf(0)
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,6 +60,7 @@ class MainActivity : ComponentActivity() {
                 incomingUri = incomingUri,
                 incomingSeq = incomingSeq,
                 onIncomingHandled = { incomingUri = null },
+                onSelectLanguage = { lang -> AppLocale.apply(this@MainActivity, lang) },
             )
         }
     }
@@ -88,6 +97,7 @@ private fun FlowApp(
     incomingUri: Uri?,
     incomingSeq: Int,
     onIncomingHandled: () -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
 ) {
     val context = LocalContext.current
     FlowTheme {
@@ -96,8 +106,8 @@ private fun FlowApp(
         var editingProject by remember { mutableStateOf<Project?>(null) }
         var editorSession by remember { mutableIntStateOf(0) }
         var inEditor by remember { mutableStateOf(false) }
-        var inBatch by remember { mutableStateOf(false) }
-        var inAbout by remember { mutableStateOf(false) }
+        var inBatch by rememberSaveable { mutableStateOf(false) }
+        var inAbout by rememberSaveable { mutableStateOf(false) }
         var homeRefresh by remember { mutableIntStateOf(0) }
 
         // Open shared / "Edit in Flow" images straight in the editor.
@@ -142,12 +152,16 @@ private fun FlowApp(
                     Prefs.setOnboarded(context)
                     onboarded = true
                 },
+                onSelectLanguage = onSelectLanguage,
             )
         } else if (inAbout) {
-            AboutScreen(onBack = {
-                inAbout = false
-                homeRefresh++
-            })
+            AboutScreen(
+                onBack = {
+                    inAbout = false
+                    homeRefresh++
+                },
+                onSelectLanguage = onSelectLanguage,
+            )
         } else if (inBatch) {
             BatchScreen(onBack = {
                 inBatch = false

@@ -40,8 +40,10 @@ data class EditState(
     val hsl: Hsl = Hsl(),
     /** Frame drawn over the photo. */
     val border: Border = Border(),
-    /** When true the effect only lands where the brush mask is painted. */
+    /** When true the mask restricts effects, adjustments, or both (see [maskTarget]). */
     val useMask: Boolean = false,
+    /** Which pipeline stages receive the active mask. */
+    val maskTarget: MaskTarget = MaskTarget.EFFECT,
     /** How the mask was produced: brush, linear gradient or radial spotlight. */
     val maskShape: MaskShape = MaskShape.BRUSH,
     /** Control points for the gradient shapes. */
@@ -64,6 +66,8 @@ data class EditState(
     val transform: Transform = Transform(),
     val splitShadow: Float = 0f,   // -1..1 teal/orange wash in shadows
     val splitHighlight: Float = 0f, // -1..1 warm/cool wash in highlights
+    /** 3-way tonal colour wheels (shadows / midtones / highlights + balance). */
+    val colorGrading: ColorGrading = ColorGrading(),
 ) {
     /** True when nothing has been changed yet; drives the revert button. */
     val isPristine: Boolean get() = this == EditState()

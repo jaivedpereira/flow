@@ -563,44 +563,81 @@ private fun SmallChip(label: String, onClick: () -> Unit) {
     }
 }
 
-/** Brush controls shown inside the Efeitos tab. */
+/** Brush controls shown inside the Efeitos tab, with target selector (Effect / Adjust / Both). */
 @Composable
 fun MaskControls(
     useMask: Boolean,
     brushing: Boolean,
+    maskTarget: com.zyon.flow.edit.MaskTarget = com.zyon.flow.edit.MaskTarget.EFFECT,
     onToggleMask: () -> Unit,
     onToggleBrush: () -> Unit,
+    onTargetChange: (com.zyon.flow.edit.MaskTarget) -> Unit = {},
     onClear: () -> Unit,
     onInvert: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.effects_mask),
-            style = MaterialTheme.typography.labelSmall,
-            fontSize = 9.sp,
-            letterSpacing = 1.2.sp,
-            color = FlowTextDim,
-            modifier = Modifier.width(40.dp),
-        )
-        MaskChip(
-            if (useMask) stringResource(R.string.effects_mask_on) else stringResource(R.string.effects_mask_off),
-            active = useMask,
-            onClick = onToggleMask,
-        )
-        MaskChip(
-            if (brushing) stringResource(R.string.effects_painting) else stringResource(R.string.effects_brush),
-            active = brushing,
-            onClick = onToggleBrush,
-        )
-        MaskChip(stringResource(R.string.effects_clear), active = false, onClick = onClear)
-        MaskChip(stringResource(R.string.effects_invert), active = false, onClick = onInvert)
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.effects_mask),
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 9.sp,
+                letterSpacing = 1.2.sp,
+                color = FlowTextDim,
+                modifier = Modifier.width(40.dp),
+            )
+            MaskChip(
+                if (useMask) stringResource(R.string.effects_mask_on) else stringResource(R.string.effects_mask_off),
+                active = useMask,
+                onClick = onToggleMask,
+            )
+            MaskChip(
+                if (brushing) stringResource(R.string.effects_painting) else stringResource(R.string.effects_brush),
+                active = brushing,
+                onClick = onToggleBrush,
+            )
+            MaskChip(stringResource(R.string.effects_clear), active = false, onClick = onClear)
+            MaskChip(stringResource(R.string.effects_invert), active = false, onClick = onInvert)
+        }
+        if (useMask) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.mask_target_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 8.sp,
+                    letterSpacing = 1.sp,
+                    color = FlowTextDim,
+                    modifier = Modifier.width(40.dp),
+                )
+                MaskChip(
+                    stringResource(R.string.mask_target_effect),
+                    active = maskTarget == com.zyon.flow.edit.MaskTarget.EFFECT,
+                    onClick = { onTargetChange(com.zyon.flow.edit.MaskTarget.EFFECT) },
+                )
+                MaskChip(
+                    stringResource(R.string.mask_target_adjust),
+                    active = maskTarget == com.zyon.flow.edit.MaskTarget.ADJUSTMENTS,
+                    onClick = { onTargetChange(com.zyon.flow.edit.MaskTarget.ADJUSTMENTS) },
+                )
+                MaskChip(
+                    stringResource(R.string.mask_target_both),
+                    active = maskTarget == com.zyon.flow.edit.MaskTarget.BOTH,
+                    onClick = { onTargetChange(com.zyon.flow.edit.MaskTarget.BOTH) },
+                )
+            }
+        }
     }
 }
 

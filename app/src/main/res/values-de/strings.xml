@@ -1,0 +1,323 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- app -->
+    <string name="app_name">Flow</string>
+    <string name="app_tagline">Fotoeditor</string>
+
+    <!-- home -->
+    <string name="home_projects">PROJEKTE · %1$d</string>
+    <string name="home_new_photo">NEUES FOTO</string>
+    <string name="home_new_photo_hint">Aus Galerie importieren</string>
+    <string name="home_cubes_note">269 integrierte Presets, kein Upload</string>
+    <string name="home_batch">STAPEL</string>
+    <string name="home_import">IMPORT</string>
+    <string name="home_empty_title">Noch nichts hier</string>
+    <string name="home_empty_body">Importiere ein Foto und deine Bearbeitungen erscheinen hier.</string>
+
+    <!-- project actions -->
+    <string name="project_delete_q">Projekt löschen?</string>
+    <string name="yes">JA</string>
+    <string name="no">NEIN</string>
+    <string name="project_deleted">Projekt gelöscht</string>
+
+    <!-- editor top bar -->
+    <string name="save">Speichern</string>
+    <string name="publish">Teilen</string>
+    <string name="share">Teilen</string>
+    <string name="no_photo">Kein Foto</string>
+    <string name="load_original">ORIGINAL</string>
+
+    <!-- editor modes -->
+    <string name="mode_cubes">Cubes</string>
+    <string name="mode_effects">Effekte</string>
+    <string name="mode_adjust">Anpassen</string>
+    <string name="mode_curves">Kurven</string>
+    <string name="mode_hsl">HSL</string>
+    <string name="mode_text">Text</string>
+    <string name="mode_sticker">Sticker</string>
+    <string name="mode_crop">Zuschnitt</string>
+    <string name="mode_border">Rahmen</string>
+    <string name="mode_recipe">Rezept</string>
+    <string name="mode_split">Split</string>
+    <string name="mode_import">Import</string>
+
+    <!-- cubes -->
+    <string name="cubes_import">.CUBE</string>
+    <string name="cubes_save">SPEICHERN</string>
+    <string name="cubes_import_failed">Ungültige .cube-Datei</string>
+    <string name="cubes_exported">Cube exportiert</string>
+    <string name="cubes_export_failed">Export fehlgeschlagen</string>
+    <string name="cubes_select_first">Zuerst einen Cube wählen</string>
+
+    <!-- effects -->
+    <string name="effects_mask">MASKE</string>
+    <string name="effects_mask_on">AN</string>
+    <string name="effects_mask_off">AUS</string>
+    <string name="effects_brush">PINSEL</string>
+    <string name="effects_painting">MALT</string>
+    <string name="effects_clear">LEEREN</string>
+    <string name="effects_invert">UMKEHREN</string>
+    <string name="effects_shape">FORM</string>
+    <string name="effects_feather">WEICHHEIT</string>
+    <string name="effects_replacing">ERSETZEN</string>
+    <string name="effects_adding">ADDIEREN</string>
+    <string name="effects_intensity">INTENSITÄT</string>
+    <string name="effects_none_hint">Kein Effekt. Wähle oben eine Kachel — jede Vorschau ist dein eigenes Foto.</string>
+
+    <!-- adjustments -->
+    <string name="adj_exposure">Belichtung</string>
+    <string name="adj_contrast">Kontrast</string>
+    <string name="adj_highlights">Lichter</string>
+    <string name="adj_shadows">Tiefen</string>
+    <string name="adj_saturation">Sättigung</string>
+    <string name="adj_vibrance">Dynamik</string>
+    <string name="adj_warmth">Wärme</string>
+    <string name="adj_hue">Farbton</string>
+    <string name="adj_fade">Verblassen</string>
+    <string name="adj_vignette">Vignette</string>
+    <string name="adj_grain">Körnung</string>
+    <string name="adj_sharpen">Schärfe</string>
+    <string name="adj_texture">Struktur</string>
+    <string name="adj_clarity">Klarheit</string>
+
+    <!-- hsl -->
+    <string name="hsl_hue">FARBTON</string>
+    <string name="hsl_saturation">SÄTTIGUNG</string>
+    <string name="hsl_luminance">LUMINANZ</string>
+    <string name="hsl_reset_band">BAND ZURÜCKS.</string>
+    <string name="hsl_reset_all">ALLE ZURÜCKS.</string>
+
+    <!-- curves -->
+    <string name="curves_save_set">SPEICHERN</string>
+    <string name="curves_reset">RESET</string>
+    <string name="curves_reset_all">ALLES RESET</string>
+    <string name="curves_saved">Set gespeichert</string>
+
+    <!-- crop -->
+    <string name="crop_ratio">FORMAT</string>
+    <string name="crop_transform">TRANSFORM.</string>
+    <string name="crop_straighten">BEGRADIGEN</string>
+
+    <!-- border -->
+    <string name="border_width">BREITE</string>
+    <string name="border_radius">RADIUS</string>
+    <string name="border_colour">FARBE</string>
+
+    <!-- text -->
+    <string name="text_add">+ TEXT</string>
+    <string name="text_caption">Text</string>
+    <string name="text_empty_hint">Tippe auf + TEXT, um Text hinzuzufügen.</string>
+    <string name="text_size">GRÖSSE</string>
+    <string name="text_track">ABSTAND</string>
+    <string name="text_rotate">DREHEN</string>
+    <string name="text_add_font">+ SCHRIFT</string>
+    <string name="text_font_added">Schriftart hinzugefügt</string>
+    <string name="text_font_failed">Nicht unterstützte Schriftdatei</string>
+    <string name="text_font_removed">Schriftart entfernt</string>
+    <string name="text_delete">LÖSCHEN</string>
+
+    <!-- stickers -->
+    <string name="sticker_tap">TIPPEN ZUM PLATZIEREN</string>
+    <string name="sticker_placed">%1$d platziert</string>
+    <string name="sticker_remove_last">LETZTEN ENTFERNEN</string>
+    <string name="sticker_clear">LEEREN</string>
+
+    <!-- recipe -->
+    <string name="recipe_title">REZEPTE</string>
+    <string name="recipe_save">LOOK SPEICHERN</string>
+    <string name="recipe_empty">Noch keine Looks gespeichert. Passe einen Look an und speichere ihn hier.</string>
+    <string name="recipe_delete_hint">halten zum Löschen</string>
+
+    <!-- histogram -->
+    <string name="histogram">HISTOGRAMM</string>
+
+    <!-- batch -->
+    <string name="batch_title">STAPEL</string>
+    <string name="batch_subtitle">ein Look, viele Fotos</string>
+    <string name="batch_step_look">1 · LOOK</string>
+    <string name="batch_step_photos">2 · FOTOS (%1$d)</string>
+    <string name="batch_step_caption">3 · TEXT (OPTIONAL)</string>
+    <string name="batch_step_export">4 · EXPORT</string>
+    <string name="batch_add_photos">FOTOS HINZUFÜGEN</string>
+    <string name="batch_clear">LEEREN</string>
+    <string name="batch_caption_placeholder">{n} · {total} · {name}</string>
+    <string name="batch_caption_help">Auf jedes Foto gestempelt. {n} = Index, {total} = Anzahl, {name} = Dateiname.</string>
+    <string name="batch_apply">AUF %1$d FOTOS ANWENDEN</string>
+    <string name="batch_select_first">LOOK UND FOTOS WÄHLEN</string>
+    <string name="batch_exporting">EXPORTIERT…</string>
+    <string name="batch_no_projects">Noch keine Projekte — bearbeite zuerst ein Foto als Vorlage.</string>
+    <string name="batch_nothing_selected">Noch nichts ausgewählt.</string>
+    <string name="batch_done">%1$d Fotos nach Pictures/Flow exportiert</string>
+    <string name="batch_done_partial">%1$d exportiert · %2$d fehlgeschlagen</string>
+
+    <!-- toasts -->
+    <string name="toast_saved">In Galerie gespeichert</string>
+    <string name="toast_save_failed">Speichern fehlgeschlagen</string>
+    <string name="toast_shared">Bereit zum Teilen</string>
+
+    <!-- layers -->
+    <string name="mode_layers">Ebenen</string>
+
+    <string name="look_copy">KOPIEREN</string>
+    <string name="look_paste">EINFÜGEN</string>
+    <string name="look_copied">Look kopiert</string>
+    <string name="look_pasted">Look angewendet</string>
+
+    <string name="layers_add">+ EBENE</string>
+    <string name="layers_empty">Noch keine Ebenen. Tippe auf + EBENE und wähle den Inhalt.</string>
+    <string name="layers_background">Foto</string>
+    <string name="layers_base_note">BASISEBENE</string>
+    <string name="layers_hint">Ebenen wirken von unten nach oben. Wähle eine aus, um sie in den anderen Tabs zu bearbeiten.</string>
+    <string name="layers_choose">WAS KOMMT IN DIESE EBENE?</string>
+    <string name="layers_kind_cube">Cube (LUT)</string>
+    <string name="layers_kind_colour">Farbe</string>
+    <string name="layers_kind_effect">Effekt</string>
+    <string name="layers_kind_text">Text</string>
+    <string name="layers_kind_sticker">Sticker</string>
+    <string name="layers_clear">Ebene leeren</string>
+    <string name="layers_tap_to_fill">TIPPEN ZUM WÄHLEN</string>
+
+    <string name="adj_whites">Weiß</string>
+    <string name="adj_blacks">Schwarz</string>
+    <string name="auto_tone">AUTO</string>
+    <string name="compare_toggle">VORHER/NACHHER</string>
+    <string name="compare_original">ORIGINAL</string>
+
+    <string name="export_sub">Speicheroptionen wählen</string>
+    <string name="export_destination">Gespeichert in Pictures/Flow auf deinem Gerät</string>
+    <string name="export_lossless_note">PNG ist verlustfrei, Qualität entfällt.</string>
+    <string name="export_title">EXPORTIEREN</string>
+    <string name="export_format">FORMAT</string>
+    <string name="export_size">GRÖSSE</string>
+    <string name="export_quality">QUALITÄT</string>
+    <string name="export_do">EXPORTIEREN</string>
+    <string name="cancel">Abbrechen</string>
+
+    <string name="adj_dehaze">Dunst entfernen</string>
+    <string name="adj_sharpen_mask">Schärfemaske</string>
+    <string name="adj_denoise_luma">Luminanzrauschen</string>
+    <string name="adj_denoise_colour">Farbrauschen</string>
+
+    <string name="crop_persp_v">Perspektive V</string>
+    <string name="crop_persp_h">Perspektive H</string>
+    <string name="spot_tool">ENTFERNEN</string>
+    <string name="spot_undo">RÜCKGÄNGIG</string>
+    <string name="spot_clear">LEEREN</string>
+
+    <!-- library -->
+    <string name="library_tagline">DEIN KREATIVSTUDIO</string>
+    <string name="nav_home">Start</string>
+    <string name="nav_photos">Meine Fotos</string>
+    <string name="hero_pill">GEMACHT ZUM KREIEREN</string>
+    <string name="hero_title">Dein Foto. Ein neuer Blick.</string>
+    <string name="hero_sub">Verwandle, was du siehst.</string>
+    <string name="hero_cta">Neues Foto</string>
+    <string name="home_recent">Letzte Bearbeitungen</string>
+    <string name="home_see_all">Alle ansehen →</string>
+    <string name="photos_sub">Dein Blick an einem Ort.</string>
+    <string name="filter_all">Alle</string>
+    <string name="filter_fav">Favoriten</string>
+    <string name="filter_albums">Alben</string>
+    <string name="sort_recent">Neueste</string>
+    <string name="select_mode">Auswählen</string>
+    <string name="tag_edited">Bearbeitet</string>
+    <string name="photos_footer">Fotos · Auf diesem Gerät gespeichert</string>
+    <string name="photos_empty">Noch keine Fotos in diesem Filter.</string>
+    <string name="albums_hint">Erstelle ein Album, um deine Fotos zu gruppieren.</string>
+    <string name="album_create">Erstes Album erstellen</string>
+    <string name="album_create_sub">Ordne Fotos nach deinem Stil.</string>
+    <string name="add_to_album">ZUM ALBUM HINZUFÜGEN</string>
+    <string name="album_name">ALBUMNAME</string>
+    <string name="album_create_do">ERSTELLEN</string>
+    <string name="delete_photo_q">Dieses Foto löschen?</string>
+    <string name="delete_photo_body">Die Kopie in Flow wird entfernt. Das Original in deiner Galerie bleibt unberührt.</string>
+    <string name="delete">Löschen</string>
+
+    <!-- onboarding -->
+    <string name="onboard_skip">ÜBERSPRINGEN</string>
+    <string name="onboard_next">WEITER</string>
+    <string name="onboard_start">STARTEN</string>
+    <string name="onboard_1_title">269 echte Presets</string>
+    <string name="onboard_1_body">Keine simplen Farbmatrix-Filter. Echte dreidimensionale Tabellen mit je 4.913 Einträgen — der Standard aus dem Kino.</string>
+    <string name="onboard_2_title">Komplett offline</string>
+    <string name="onboard_2_body">Die App hat keine Internetberechtigung. Deine Fotos verlassen niemals das Gerät, weil kein Code sie senden kann.</string>
+    <string name="onboard_3_title">Wischen, malen, ziehen</string>
+    <string name="onboard_3_body">Foto gedrückt halten für Originalvergleich. Mit dem Pinsel gezielt maskieren. Text direkt auf dem Bild verschieben.</string>
+
+    <!-- cube tags, search & stacking -->
+    <string name="tag_all">Alle</string>
+    <string name="tag_film">Film</string>
+    <string name="tag_kodak">Kodak</string>
+    <string name="tag_fuji">Fuji</string>
+    <string name="tag_bw">S/W</string>
+    <string name="tag_portrait">Porträt</string>
+    <string name="tag_warm">Warm</string>
+    <string name="tag_cool">Kühl</string>
+    <string name="tag_nature">Landschaft</string>
+    <string name="tag_moody">Dunkel</string>
+    <string name="tag_vintage">Vintage</string>
+    <string name="tag_clean">Klar</string>
+    <string name="tag_infrared">Infrarot</string>
+    <string name="tag_tones">Töne</string>
+    <string name="tag_special">Spezial</string>
+    <string name="cubes_search_hint">Cube, Film, Tag suchen…</string>
+    <string name="cubes_no_results">Kein Cube für \"%1$s\"</string>
+    <string name="cubes_mix_add">+ MIXEN</string>
+    <string name="cubes_pick_short">WÄHLEN</string>
+    <string name="cubes_pick_to_stack">Cube zum Stapeln wählen</string>
+    <string name="cubes_merge_save">VEREINEN %1$d</string>
+
+    <!-- active layer banner -->
+    <string name="layer_editing_banner">Ebene bearbeiten: %1$s</string>
+    <string name="layer_back_to_base">BASISFOTO</string>
+
+    <!-- recipes dialog -->
+    <string name="recipe_save_title">REZEPT SPEICHERN</string>
+    <string name="recipe_save_hint">Speichert Cubes, Ebenen, Effekte, Anpassungen, Kurven und HSL.</string>
+    <string name="recipe_name_placeholder">Rezeptname</string>
+    <string name="recipe_saved_toast">\"%1$s\" gespeichert</string>
+    <string name="recipe_deleted_toast">Rezept gelöscht</string>
+
+    <!-- v1.8 editor polish & favourites -->
+    <string name="tag_favorites">Favoriten</string>
+    <string name="cubes_no_favorites">Noch keine Favoriten. Tippe ★ auf einem Cube, um ihn hier anzupinnen.</string>
+    <string name="cubes_favorited">Zu Favoriten hinzugefügt</string>
+    <string name="cubes_unfavorited">Aus Favoriten entfernt</string>
+    <string name="cubes_loaded">Cube geladen</string>
+    <string name="adjust_reset">RESET</string>
+    <string name="adjust_auto_applied">Auto-Ton angewendet</string>
+    <string name="adjust_photo_not_ready">Foto noch nicht bereit</string>
+    <string name="layers_opacity">DECKKRAFT</string>
+    <string name="crop_rotate">DREHEN</string>
+    <string name="crop_mirror">SPIEGELN</string>
+    <string name="crop_reset">RESET</string>
+    <string name="effects_inverted">UMGEKEHRT</string>
+    <string name="effects_min_luma">MIN LUMA</string>
+    <string name="effects_max_luma">MAX LUMA</string>
+    <string name="effects_range">BEREICH</string>
+    <string name="sticker_size">GRÖSSE</string>
+    <string name="sticker_rotate">DREHEN</string>
+    <string name="render_preparing">Vorbereitung</string>
+    <string name="render_rendering">Rendern</string>
+    <string name="render_writing">Speichern</string>
+    <string name="render_preparing_hint">Foto in voller Auflösung laden</string>
+    <string name="render_rendering_hint">Ebenen und Anpassungen anwenden</string>
+    <string name="render_writing_hint">in Galerie speichern</string>
+
+    <!-- v1.8 colour wheels, mask targets & full-look LUT bake -->
+    <string name="grading_wheels_chip">RÄDER</string>
+    <string name="grading_shadows">TIEFEN</string>
+    <string name="grading_midtones">MITTEN</string>
+    <string name="grading_highlights">LICHTER</string>
+    <string name="grading_balance">BALANCE</string>
+    <string name="grading_wheel_hint">Ziehen zum Färben · Doppeltipp zum Reset</string>
+    <string name="mask_target_label">ZIEL</string>
+    <string name="mask_target_effect">EFFEKT</string>
+    <string name="mask_target_adjust">ANPASSEN</string>
+    <string name="mask_target_both">BEIDES</string>
+    <string name="recipe_export_cube">.CUBE</string>
+    <string name="cubes_look_exported">Kompletter Look als .cube exportiert</string>
+    <string name="cubes_no_look_to_export">Zuerst eine Farbanpassung oder einen Cube wählen</string>
+
+</resources>

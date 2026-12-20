@@ -132,23 +132,32 @@ class MaskData(
         for (i in 0 until n) other.values[i] = values[i]
         other.isEmpty = isEmpty
     }
+
+    /** Immutable snapshot safe to hand to background render passes. */
+    fun snapshot(): MaskData {
+        val copy = MaskData(width, height)
+        System.arraycopy(values, 0, copy.values, 0, values.size)
+        copy.isEmpty = isEmpty
+        return copy
+    }
 }
 
 /**
  * Per-pixel blend between [base] and [target] where the weight is
- * `amount * mask` — this is what makes an effect land only where painted.
+ * `amount * mask` — this is what makes an effect or grade land only where painted.
  */
 fun blendWithMask(
     base: Bitmap,
     target: Bitmap,
     mask: MaskData?,
     amount: Float,
+    mode: LayerBlendMode = LayerBlendMode.NORMAL,
 ): Bitmap {
     if (base.width != target.width || base.height != target.height) return target
     if (base.width <= 0 || base.height <= 0) return base
     val amt = amount.coerceIn(0f, 1f)
     if (amt <= 0.001f) return base
-    if (mask == null && amt >= 0.999f) return target
+    if (mask == null && mode.isNormal && amt >= 0.999f) return target
     val w = base.width
     val h = base.height
     val a = IntArray(w * h)
@@ -156,21 +165,45 @@ fun blendWithMask(
     base.getPixels(a, 0, w, 0, 0, w, h)
     target.getPixels(b, 0, w, 0, 0, w, h)
     val out = IntArray(w * h)
+    val inv255 = 1f / 255f
+    val rgb = FloatArray(3)
 
     if (mask == null) {
-        for (i in out.indices) {
-            val pa = a[i]
-            val pb = b[i]
-            val ar = (pa shr 16) and 0xFF
-            val ag = (pa shr 8) and 0xFF
-            val ab = pa and 0xFF
-            val br = (pb shr 16) and 0xFF
-            val bg = (pb shr 8) and 0xFF
-            val bb = pb and 0xFF
-            val r = (ar + (br - ar) * amt + 0.5f).toInt().coerceIn(0, 255)
-            val g = (ag + (bg - ag) * amt + 0.5f).toInt().coerceIn(0, 255)
-            val bl = (ab + (bb - ab) * amt + 0.5f).toInt().coerceIn(0, 255)
-            out[i] = (pa and 0xFF000000.toInt()) or (r shl 16) or (g shl 8) or bl
+        if (mode.isNormal) {
+            for (i in out.indices) {
+                val pa = a[i]
+                val pb = b[i]
+                val ar = (pa shr 16) and 0xFF
+                val ag = (pa shr 8) and 0xFF
+                val ab = pa and 0xFF
+                val br = (pb shr 16) and 0xFF
+                val bg = (pb shr 8) and 0xFF
+                val bb = pb and 0xFF
+                val r = (ar + (br - ar) * amt + 0.5f).toInt().coerceIn(0, 255)
+                val g = (ag + (bg - ag) * amt + 0.5f).toInt().coerceIn(0, 255)
+                val bl = (ab + (bb - ab) * amt + 0.5f).toInt().coerceIn(0, 255)
+                out[i] = (pa and 0xFF000000.toInt()) or (r shl 16) or (g shl 8) or bl
+            }
+        } else {
+            for (i in out.indices) {
+                val pa = a[i]
+                val pb = b[i]
+                BlendMath.blendRgb(
+                    ((pa shr 16) and 0xFF) * inv255,
+                    ((pa shr 8) and 0xFF) * inv255,
+                    (pa and 0xFF) * inv255,
+                    ((pb shr 16) and 0xFF) * inv255,
+                    ((pb shr 8) and 0xFF) * inv255,
+                    (pb and 0xFF) * inv255,
+                    mode,
+                    amt,
+                    rgb,
+                )
+                out[i] = (pa and 0xFF000000.toInt()) or
+                    ((rgb[0] * 255f + 0.5f).toInt().coerceIn(0, 255) shl 16) or
+                    ((rgb[1] * 255f + 0.5f).toInt().coerceIn(0, 255) shl 8) or
+                    (rgb[2] * 255f + 0.5f).toInt().coerceIn(0, 255)
+            }
         }
     } else {
         for (y in 0 until h) {
@@ -185,22 +218,86 @@ fun blendWithMask(
                 }
                 val pa = a[i]
                 val pb = b[i]
-                val ar = (pa shr 16) and 0xFF
-                val ag = (pa shr 8) and 0xFF
-                val ab = pa and 0xFF
-                val br = (pb shr 16) and 0xFF
-                val bg = (pb shr 8) and 0xFF
-                val bb = pb and 0xFF
-                val r = (ar + (br - ar) * wgt + 0.5f).toInt().coerceIn(0, 255)
-                val g = (ag + (bg - ag) * wgt + 0.5f).toInt().coerceIn(0, 255)
-                val bl = (ab + (bb - ab) * wgt + 0.5f).toInt().coerceIn(0, 255)
-                out[i] = (pa and 0xFF000000.toInt()) or (r shl 16) or (g shl 8) or bl
+                if (mode.isNormal) {
+                    val ar = (pa shr 16) and 0xFF
+                    val ag = (pa shr 8) and 0xFF
+                    val ab = pa and 0xFF
+                    val br = (pb shr 16) and 0xFF
+                    val bg = (pb shr 8) and 0xFF
+                    val bb = pb and 0xFF
+                    val r = (ar + (br - ar) * wgt + 0.5f).toInt().coerceIn(0, 255)
+                    val g = (ag + (bg - ag) * wgt + 0.5f).toInt().coerceIn(0, 255)
+                    val bl = (ab + (bb - ab) * wgt + 0.5f).toInt().coerceIn(0, 255)
+                    out[i] = (pa and 0xFF000000.toInt()) or (r shl 16) or (g shl 8) or bl
+                } else {
+                    BlendMath.blendRgb(
+                        ((pa shr 16) and 0xFF) * inv255,
+                        ((pa shr 8) and 0xFF) * inv255,
+                        (pa and 0xFF) * inv255,
+                        ((pb shr 16) and 0xFF) * inv255,
+                        ((pb shr 8) and 0xFF) * inv255,
+                        (pb and 0xFF) * inv255,
+                        mode,
+                        wgt,
+                        rgb,
+                    )
+                    out[i] = (pa and 0xFF000000.toInt()) or
+                        ((rgb[0] * 255f + 0.5f).toInt().coerceIn(0, 255) shl 16) or
+                        ((rgb[1] * 255f + 0.5f).toInt().coerceIn(0, 255) shl 8) or
+                        (rgb[2] * 255f + 0.5f).toInt().coerceIn(0, 255)
+                }
             }
         }
     }
 
     val res = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     res.setPixels(out, 0, w, 0, 0, w, h)
+    return res
+}
+
+/** Composite an ARGB overlay (text/sticker drawn onto transparent) over [base] using [mode]. */
+fun blendAlphaOverlay(
+    base: Bitmap,
+    overlay: Bitmap,
+    mode: LayerBlendMode,
+    opacity: Float = 1f,
+): Bitmap {
+    if (base.width != overlay.width || base.height != overlay.height) return base
+    val op = opacity.coerceIn(0f, 1f)
+    if (op <= 0.001f) return base
+    val w = base.width
+    val h = base.height
+    val a = IntArray(w * h)
+    val b = IntArray(w * h)
+    base.getPixels(a, 0, w, 0, 0, w, h)
+    overlay.getPixels(b, 0, w, 0, 0, w, h)
+    val inv255 = 1f / 255f
+    val rgb = FloatArray(3)
+
+    for (i in a.indices) {
+        val pb = b[i]
+        val srcA = ((pb ushr 24) and 0xFF) * inv255 * op
+        if (srcA <= 0.002f) continue
+        val pa = a[i]
+        BlendMath.blendRgb(
+            ((pa shr 16) and 0xFF) * inv255,
+            ((pa shr 8) and 0xFF) * inv255,
+            (pa and 0xFF) * inv255,
+            ((pb shr 16) and 0xFF) * inv255,
+            ((pb shr 8) and 0xFF) * inv255,
+            (pb and 0xFF) * inv255,
+            mode,
+            srcA,
+            rgb,
+        )
+        a[i] = (pa and 0xFF000000.toInt()) or
+            ((rgb[0] * 255f + 0.5f).toInt().coerceIn(0, 255) shl 16) or
+            ((rgb[1] * 255f + 0.5f).toInt().coerceIn(0, 255) shl 8) or
+            (rgb[2] * 255f + 0.5f).toInt().coerceIn(0, 255)
+    }
+
+    val res = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    res.setPixels(a, 0, w, 0, 0, w, h)
     return res
 }
 

@@ -220,6 +220,9 @@ object ImageOps {
         if (src.width <= 0 || src.height <= 0) return src
         val preset = state.preset
         val adj = state.adjustments
+        val safeMask = if (state.useMask && mask != null && mask.hasContent()) mask.snapshot() else null
+        val maskAdjustments = safeMask != null && state.maskTarget != MaskTarget.EFFECT
+        val maskEffect = safeMask != null && state.maskTarget != MaskTarget.ADJUSTMENTS
 
         var work = Geometry.apply(src, state.transform)
 
@@ -233,30 +236,46 @@ object ImageOps {
             }
         }
 
+        // Keep an ungraded reference when the mask restricts base colour/tone adjustments.
+        val preGrade = if (maskAdjustments) work else null
+
         // Cube first: it is the base look, manual sliders refine on top of it.
-        // Never recycle `src` here: with no geometry change `work === src` and the
-        // caller (preview / export) still owns it.
+        // Never recycle `src` or `preGrade` here while still referenced.
         if (lut != null && state.lutIntensity > 0.004f) {
             val cubed = Lut.apply(work, lut, state.lutIntensity)
-            if (work !== src) work.recycle()
+            if (work !== src && work !== preGrade) work.recycle()
             work = cubed
         }
 
-        val matrix = buildMatrix(preset, adj, state.splitShadow, state.splitHighlight)
-        val coloured = Bitmap.createBitmap(work.width, work.height, Bitmap.Config.ARGB_8888)
-        Canvas(coloured).drawBitmap(
-            work, 0f, 0f,
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                colorFilter = ColorMatrixColorFilter(matrix)
-            },
-        )
-        if (work !== src) work.recycle()
-        work = coloured
+        val matrixValues = buildColorMatrixValues(preset, adj)
+        if (!isIdentityColorMatrix(matrixValues)) {
+            val coloured = Bitmap.createBitmap(work.width, work.height, Bitmap.Config.ARGB_8888)
+            Canvas(coloured).drawBitmap(
+                work, 0f, 0f,
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    colorFilter = ColorMatrixColorFilter(android.graphics.ColorMatrix(matrixValues))
+                },
+            )
+            if (work !== src && work !== preGrade) work.recycle()
+            work = coloured
+        }
 
-        // Luminance-dependent tone controls + artistic effect.
-        val toned = applyTone(work, adj.highlights, adj.shadows, adj.vibrance, adj.hueShift, adj.whites, adj.blacks, adj.dehaze)
+        // Luminance-dependent tone controls + real split tone + 3-way colour grading.
+        val toned = applyTone(
+            src = work,
+            highlights = adj.highlights,
+            shadows = adj.shadows,
+            vibrance = adj.vibrance,
+            hueShift = adj.hueShift,
+            whites = adj.whites,
+            blacks = adj.blacks,
+            dehaze = adj.dehaze,
+            splitShadow = state.splitShadow,
+            splitHighlight = state.splitHighlight,
+            colorGrading = state.colorGrading,
+        )
         if (toned !== work) {
-            if (work !== src) work.recycle()
+            if (work !== src && work !== preGrade) work.recycle()
             work = toned
         }
 
@@ -264,7 +283,7 @@ object ImageOps {
         if (!state.curves.isIdentity) {
             val curved = state.curves.apply(work)
             if (curved !== work) {
-                if (work !== src) work.recycle()
+                if (work !== src && work !== preGrade) work.recycle()
                 work = curved
             }
         }
@@ -273,26 +292,9 @@ object ImageOps {
         if (!state.hsl.isIdentity) {
             val hued = state.hsl.apply(work)
             if (hued !== work) {
-                if (work !== src) work.recycle()
+                if (work !== src && work !== preGrade) work.recycle()
                 work = hued
             }
-        }
-
-        if (state.effectId != "none" && state.effectIntensity > 0.004f) {
-            val effect = Effects.byId(state.effectId)
-            // The effect always renders at full strength; the blend (masked or not)
-            // decides how much of it survives.
-            val full = effect.apply(work, 1f, state.effectParam)
-            val applied = if (state.useMask && mask != null && mask.hasContent()) {
-                blendWithMask(work, full, mask, state.effectIntensity)
-            } else {
-                blendWithMask(work, full, null, state.effectIntensity)
-            }
-            if (applied !== work) {
-                if (work !== src) work.recycle()
-                work = applied
-            }
-            if (full !== work && full !== applied && full !== src) full.recycle()
         }
 
         // Noise reduction sits immediately before sharpening: cleaning first is
@@ -301,76 +303,103 @@ object ImageOps {
         if (adj.denoiseColour > 0.005f) {
             val cleaned = denoiseColour(work, adj.denoiseColour)
             if (cleaned !== work) {
-                if (work !== src) work.recycle()
+                if (work !== src && work !== preGrade) work.recycle()
                 work = cleaned
             }
         }
         if (adj.denoiseLuma > 0.005f) {
             val cleaned = denoiseLuma(work, adj.denoiseLuma)
             if (cleaned !== work) {
-                if (work !== src) work.recycle()
+                if (work !== src && work !== preGrade) work.recycle()
                 work = cleaned
             }
         }
 
         val detail = applyDetail(work, adj.sharpen, adj.texture, adj.clarity, adj.sharpenMask)
         if (detail !== work) {
-            if (work !== src) work.recycle()
+            if (work !== src && work !== preGrade) work.recycle()
             work = detail
         }
 
+        if (preGrade != null) {
+            if (work !== preGrade) {
+                val maskedGrade = blendWithMask(preGrade, work, safeMask, 1f)
+                if (work !== src && work !== maskedGrade) work.recycle()
+                if (preGrade !== src && preGrade !== maskedGrade) preGrade.recycle()
+                work = maskedGrade
+            }
+        }
+
+        if (state.effectId != "none" && state.effectIntensity > 0.004f) {
+            val effect = Effects.byId(state.effectId)
+            // The effect always renders at full strength; the blend (masked or not)
+            // decides how much of it survives.
+            val full = effect.apply(work, 1f, state.effectParam)
+            val applied = blendWithMask(
+                base = work,
+                target = full,
+                mask = if (maskEffect) safeMask else null,
+                amount = state.effectIntensity,
+            )
+            if (applied !== work) {
+                if (work !== src) work.recycle()
+                work = applied
+            }
+            if (full !== work && full !== applied && full !== src) full.recycle()
+        }
+
         // ---- user layers, bottom of the stack first.
-        // Everything above happened to the base photo. Layers composite on top in
-        // order, so a caption below an effect layer gets graded with the image and
-        // a caption above it stays clean.
-        if (state.layers.isNotEmpty()) {
-            for (layer in state.layers) {
-                if (!layer.content.isAdjustment) continue
-                val isBase = work === src
-                work = when {
-                    !layer.isRenderable -> work
-
-                    layer.content == LayerContent.CUBE -> {
-                        val cube = layer.lutKey?.let { key ->
-                            lutResolver?.invoke(key)
-                        }
-                        if (cube == null) work else run {
-                            val cubed = Lut.apply(work, cube, layer.strength)
-                            if (!isBase && cubed !== work) work.recycle()
-                            cubed
-                        }
-                    }
-
-                    layer.content == LayerContent.COLOUR -> run {
-                        val graded = applyColourLayer(work, layer.adjustments, layer.opacity)
-                        if (!isBase && graded !== work) work.recycle()
-                        graded
-                    }
-
-                    layer.content == LayerContent.EFFECT -> run {
-                        val effect = Effects.byId(layer.effectId)
-                        val full = effect.apply(work, 1f, layer.effectParam)
-                        val applied = blendWithMask(work, full, null, layer.strength)
-                        if (full !== applied && full !== work && full !== src) full.recycle()
-                        if (!isBase && applied !== work) work.recycle()
-                        applied
-                    }
-
-                    else -> work
-                }
+        // Layers up to and including the highest adjustment layer composite in
+        // exact stack order here, so a caption below an effect or cube layer really
+        // gets graded with the photo. Content layers strictly above all adjustment
+        // layers defer to the cheap finish tail so dragging them stays real-time.
+        val lastAdjIndex = state.layers.indexOfLast { it.content.isAdjustment && it.isRenderable }
+        if (lastAdjIndex >= 0) {
+            for (idx in 0..lastAdjIndex) {
+                val layer = state.layers[idx]
+                if (!layer.isRenderable) continue
+                work = applySingleLayer(work, src, layer, customTypeface, lutResolver)
             }
         }
 
         if (!withFinish) return work
 
+        return applyFinishTail(work, src, state, customTypeface, startLayerIndex = lastAdjIndex + 1)
+    }
+
+    /**
+     * Runs only the cheap tail of the pipeline (vignette, grain, top content
+     * layers, base overlays, border) on a frame that already went through the
+     * expensive stages.
+     */
+    fun applyFinish(
+        src: Bitmap,
+        state: EditState,
+        customTypeface: ((String?, Boolean) -> android.graphics.Typeface?)? = null,
+    ): Bitmap {
+        if (src.width <= 0 || src.height <= 0) return src
+        val lastAdjIndex = state.layers.indexOfLast { it.content.isAdjustment && it.isRenderable }
+        return applyFinishTail(src, src, state, customTypeface, startLayerIndex = lastAdjIndex + 1)
+    }
+
+    private fun applyFinishTail(
+        initial: Bitmap,
+        protectedSrc: Bitmap,
+        state: EditState,
+        customTypeface: ((String?, Boolean) -> android.graphics.Typeface?)?,
+        startLayerIndex: Int,
+    ): Bitmap {
+        val preset = state.preset
+        val adj = state.adjustments
+        var work = initial
         val vignette = effectiveVignette(preset, adj)
         val grain = effectiveGrain(preset, adj)
 
         if (vignette > 0.001f) {
-            if (!work.isMutable || work === src) {
+            if (!work.isMutable || work === protectedSrc) {
                 val copy = work.copy(Bitmap.Config.ARGB_8888, true)
                 if (copy != null) {
-                    if (work !== src) work.recycle()
+                    if (work !== protectedSrc) work.recycle()
                     work = copy
                 }
             }
@@ -380,29 +409,34 @@ object ImageOps {
         }
 
         if (grain > 0.001f) {
-            // Done on the CPU on purpose. Drawing a mid-grey tile with
-            // PorterDuff.MULTIPLY onto the bitmap zeroed the image out: the
-            // xfermode blends against the tile's own alpha, so a semi
-            // transparent grey multiplied the destination down to black.
             val grained = applyGrain(work, grain)
             if (grained !== work) {
-                if (work !== src) work.recycle()
+                if (work !== protectedSrc) work.recycle()
                 work = grained
             }
         }
 
-        // Content layers and the base overlays, in stack order. Kept out of the
-        // expensive pass on purpose: dragging a caption must not rebuild the look.
-        val composed = composeOverlays(work, state, customTypeface)
-        if (composed !== work) {
-            if (work !== src) work.recycle()
-            work = composed
+        // Base overlays first, then content layers above the last adjustment layer,
+        // respecting each layer's blend mode and opacity.
+        if (!state.overlays.isEmpty) {
+            val baseOv = state.overlays.apply(work, customTypeface)
+            if (baseOv !== work) {
+                if (work !== protectedSrc) work.recycle()
+                work = baseOv
+            }
+        }
+        if (startLayerIndex in state.layers.indices) {
+            for (idx in startLayerIndex until state.layers.size) {
+                val layer = state.layers[idx]
+                if (!layer.isRenderable || layer.content.isAdjustment) continue
+                work = applySingleLayer(work, protectedSrc, layer, customTypeface, lutResolver = null)
+            }
         }
 
         if (!state.border.isNone) {
             val framed = state.border.apply(work)
             if (framed !== work) {
-                if (work !== src) work.recycle()
+                if (work !== protectedSrc) work.recycle()
                 work = framed
             }
         }
@@ -410,55 +444,85 @@ object ImageOps {
         return work
     }
 
-    /**
-     * Runs only the cheap tail of the pipeline (vignette, grain, overlays,
-     * border) on a frame that already went through the expensive stages.
-     *
-     * This is what keeps the sliders live: dragging grain or vignette re-runs
-     * ~15 ms of work instead of the whole pipeline.
-     */
-    fun applyFinish(
-        src: Bitmap,
-        state: EditState,
-        customTypeface: ((String?, Boolean) -> android.graphics.Typeface?)? = null,
+    /** Apply a single renderable layer (adjustment or content) with its blend mode and opacity. */
+    private fun applySingleLayer(
+        work: Bitmap,
+        protectedSrc: Bitmap,
+        layer: PhotoLayer,
+        customTypeface: ((String?, Boolean) -> android.graphics.Typeface?)?,
+        lutResolver: ((String) -> Lut?)?,
     ): Bitmap {
-        if (src.width <= 0 || src.height <= 0) return src
-        val preset = state.preset
-        val adj = state.adjustments
-        var work = src
-        val vignette = effectiveVignette(preset, adj)
-        val grain = effectiveGrain(preset, adj)
+        val op = layer.opacity.coerceIn(0f, 1f)
+        if (op <= 0.004f) return work
+        val isBase = work === protectedSrc
 
-        if (vignette > 0.001f) {
-            val copy = work.copy(Bitmap.Config.ARGB_8888, true)
-            if (copy != null) {
-                drawVignette(copy, vignette)
-                work = copy
+        return when (layer.content) {
+            LayerContent.CUBE -> {
+                val cube = layer.lutKey?.let { lutResolver?.invoke(it) } ?: return work
+                if (layer.blendMode.isNormal) {
+                    val cubed = Lut.apply(work, cube, layer.strength)
+                    if (!isBase && cubed !== work) work.recycle()
+                    cubed
+                } else {
+                    val full = Lut.apply(work, cube, 1f)
+                    val mixed = blendWithMask(work, full, null, layer.strength, layer.blendMode)
+                    if (full !== mixed && full !== work && full !== protectedSrc) full.recycle()
+                    if (!isBase && mixed !== work) work.recycle()
+                    mixed
+                }
             }
-        }
 
-        if (grain > 0.001f) {
-            val grained = applyGrain(work, grain)
-            if (grained !== work && work !== src) work.recycle()
-            work = grained
-        }
-
-        // Same stack as the full render, so the live frame matches the export.
-        val composed = composeOverlays(work, state, customTypeface)
-        if (composed !== work) {
-            if (work !== src) work.recycle()
-            work = composed
-        }
-
-        if (!state.border.isNone) {
-            val framed = state.border.apply(work)
-            if (framed !== work) {
-                if (work !== src) work.recycle()
-                work = framed
+            LayerContent.COLOUR -> {
+                val graded = applyColourLayer(work, layer.adjustments, op, layer.blendMode)
+                if (!isBase && graded !== work) work.recycle()
+                graded
             }
-        }
 
-        return work
+            LayerContent.EFFECT -> {
+                val effect = Effects.byId(layer.effectId)
+                val full = effect.apply(work, 1f, layer.effectParam)
+                val applied = blendWithMask(work, full, null, layer.strength, layer.blendMode)
+                if (full !== applied && full !== work && full !== protectedSrc) full.recycle()
+                if (!isBase && applied !== work) work.recycle()
+                applied
+            }
+
+            LayerContent.TEXT -> {
+                val t = layer.text ?: return work
+                if (t.isBlank()) return work
+                if (layer.blendMode.isNormal) {
+                    val scaled = if (op < 0.999f) t.copy(opacity = t.opacity * op) else t
+                    val drawn = Overlays(texts = listOf(scaled)).apply(work, customTypeface)
+                    if (!isBase && drawn !== work) work.recycle()
+                    drawn
+                } else {
+                    val ov = Overlays(texts = listOf(t)).renderTransparent(work.width, work.height, customTypeface)
+                    val mixed = blendAlphaOverlay(work, ov, layer.blendMode, op)
+                    ov.recycle()
+                    if (!isBase && mixed !== work) work.recycle()
+                    mixed
+                }
+            }
+
+            LayerContent.STICKER -> {
+                val s = layer.sticker ?: return work
+                if (!s.visible) return work
+                if (layer.blendMode.isNormal) {
+                    val scaled = if (op < 0.999f) s.copy(opacity = s.opacity * op) else s
+                    val drawn = Overlays(stickers = listOf(scaled)).apply(work, customTypeface)
+                    if (!isBase && drawn !== work) work.recycle()
+                    drawn
+                } else {
+                    val ov = Overlays(stickers = listOf(s)).renderTransparent(work.width, work.height, customTypeface)
+                    val mixed = blendAlphaOverlay(work, ov, layer.blendMode, op)
+                    ov.recycle()
+                    if (!isBase && mixed !== work) work.recycle()
+                    mixed
+                }
+            }
+
+            LayerContent.EMPTY -> work
+        }
     }
 
     private fun drawVignette(target: Bitmap, vignette: Float) {
@@ -478,63 +542,67 @@ object ImageOps {
         Canvas(target).drawRect(0f, 0f, target.width.toFloat(), target.height.toFloat(), shade)
     }
 
-    private fun composeOverlays(
-        work: Bitmap,
-        state: EditState,
-        customTypeface: ((String?, Boolean) -> android.graphics.Typeface?)?,
-    ): Bitmap {
-        if (state.overlays.isEmpty && state.layers.none { !it.content.isAdjustment && it.isRenderable }) {
-            return work
-        }
-        val texts = ArrayList<TextLayer>()
-        val stickers = ArrayList<StickerLayer>()
-        if (!state.overlays.isEmpty) {
-            texts.addAll(state.overlays.texts)
-            stickers.addAll(state.overlays.stickers)
-        }
-        for (layer in state.layers) {
-            if (layer.content.isAdjustment || !layer.isRenderable) continue
-            val op = layer.opacity.coerceIn(0f, 1f)
-            if (op <= 0.004f) continue
-            when (layer.content) {
-                LayerContent.TEXT -> layer.text?.let { t ->
-                    texts.add(if (op < 0.999f) t.copy(opacity = t.opacity * op) else t)
-                }
-                LayerContent.STICKER -> layer.sticker?.let { s ->
-                    stickers.add(if (op < 0.999f) s.copy(opacity = s.opacity * op) else s)
-                }
-                else -> {}
-            }
-        }
-        val stacked = Overlays(texts = texts, stickers = stickers)
-        return if (stacked.isEmpty) work else stacked.apply(work, customTypeface)
-    }
-
     // ---- detail ----------------------------------------------------------
 
     /** Above this many pixels, sharpening runs on a downscaled copy. */
     private const val MAX_DETAIL_PIXELS = 2_000_000L
 
-
     /**
-     * Apply a manual grade as a layer. Runs the matrix and tone stages only, and
-     * cross-fades by [opacity] so a half-strength layer reads as a real blend.
+     * Apply a manual grade as a layer: matrix, tone, detail, vignette and grain,
+     * blended over [src] using [blendMode] and [opacity].
      */
-    private fun applyColourLayer(src: Bitmap, adj: Adjustments, opacity: Float): Bitmap {
+    private fun applyColourLayer(
+        src: Bitmap,
+        adj: Adjustments,
+        opacity: Float,
+        blendMode: LayerBlendMode = LayerBlendMode.NORMAL,
+    ): Bitmap {
         if (!adj.hasAnyChange() || opacity <= 0.004f) return src
-        val matrix = buildMatrix(Preset("layer", "Layer"), adj, 0f, 0f)
-        val graded = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
-        Canvas(graded).drawBitmap(
-            src, 0f, 0f,
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                colorFilter = ColorMatrixColorFilter(matrix)
-            },
-        )
-        val toned = applyTone(graded, adj.highlights, adj.shadows, adj.vibrance, adj.hueShift, adj.whites, adj.blacks, adj.dehaze)
-        if (toned !== graded) graded.recycle()
-        return if (opacity >= 0.999f) toned else {
-            val mixed = blendWithMask(src, toned, null, opacity)
-            if (mixed !== toned) toned.recycle()
+        var work = src
+        val matrixValues = buildColorMatrixValues(Preset("layer", "Layer"), adj)
+        if (!isIdentityColorMatrix(matrixValues)) {
+            val graded = Bitmap.createBitmap(work.width, work.height, Bitmap.Config.ARGB_8888)
+            Canvas(graded).drawBitmap(
+                work, 0f, 0f,
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    colorFilter = ColorMatrixColorFilter(android.graphics.ColorMatrix(matrixValues))
+                },
+            )
+            work = graded
+        }
+        val toned = applyTone(work, adj.highlights, adj.shadows, adj.vibrance, adj.hueShift, adj.whites, adj.blacks, adj.dehaze)
+        if (toned !== work) {
+            if (work !== src) work.recycle()
+            work = toned
+        }
+        val detail = applyDetail(work, adj.sharpen, adj.texture, adj.clarity, adj.sharpenMask)
+        if (detail !== work) {
+            if (work !== src) work.recycle()
+            work = detail
+        }
+        val vig = (adj.vignette * 0.8f).coerceIn(0f, 1f)
+        if (vig > 0.001f) {
+            if (!work.isMutable || work === src) {
+                val copy = work.copy(Bitmap.Config.ARGB_8888, true)
+                if (copy != null) {
+                    if (work !== src) work.recycle()
+                    work = copy
+                }
+            }
+            if (work.isMutable) drawVignette(work, vig)
+        }
+        val gr = (adj.grain * 0.8f).coerceIn(0f, 1f)
+        if (gr > 0.001f) {
+            val grained = applyGrain(work, gr)
+            if (grained !== work) {
+                if (work !== src) work.recycle()
+                work = grained
+            }
+        }
+        if (work === src) return src
+        return if (blendMode.isNormal && opacity >= 0.999f) work else {
+            val mixed = blendWithMask(src, work, null, opacity, blendMode)
+            if (mixed !== work) work.recycle()
             mixed
         }
     }
@@ -592,10 +660,11 @@ object ImageOps {
             accumulateUnsharp(result, pixels, softMid, w * h, texture * 0.58f)
         }
         if (kotlin.math.abs(clarity) >= 0.005f) {
-            // Wide 2-pass blur with midtone weighting and soft-clamped detail deltas
-            // gives punchy local contrast while suppressing bright/dark edge halos.
-            val softWide = smoothBlur(pixels, w, h, 4)
-            accumulateClarity(result, pixels, softWide, w * h, clarity * 0.85f)
+            // Scale-proportional wide smooth blur so clarity reads identically on
+            // preview and full export with midtone weighting and soft-clamped deltas.
+            val clarityRadius = (minOf(w, h) * 0.0085f).roundToInt().coerceIn(4, 14)
+            val softWide = smoothBlur(pixels, w, h, clarityRadius)
+            accumulateClarity(result, pixels, softWide, w * h, clarity * 0.90f)
         }
 
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -748,9 +817,7 @@ object ImageOps {
 
         val amt = amount.coerceIn(0f, 1f)
         val swing = 48f * amt
-        val tile = noiseTile(256)
-        val tilePx = IntArray(256 * 256)
-        tile.getPixels(tilePx, 0, 256, 0, 0, 256, 256)
+        val tilePx = noiseTilePixels()
         val scale = swing / 128f
         val scaleR = scale * 0.30f
         val scaleB = scale * 0.38f
@@ -786,102 +853,31 @@ object ImageOps {
         return out
     }
 
-    /** Two-pass separable box blur: cleaner Gaussian-like tent kernel than a single box pass. */
-    private fun smoothBlur(src: IntArray, w: Int, h: Int, r: Int): IntArray {
-        val r1 = (r * 0.72f).roundToInt().coerceAtLeast(1)
-        val tmp = IntArray(w * h)
-        val mid = IntArray(w * h)
-        boxBlurPass(src, tmp, mid, w, h, r1)
-        val out = IntArray(w * h)
-        boxBlurPass(mid, tmp, out, w, h, r1)
-        return out
-    }
+    /** Two-pass separable box blur shared with [Effects] (reuses scratch buffer). */
+    private fun smoothBlur(src: IntArray, w: Int, h: Int, r: Int): IntArray =
+        Effects.blur2Pass(src, w, h, r)
 
     /** Separable box blur, horizontal + vertical pass. */
-    private fun boxBlur(src: IntArray, w: Int, h: Int, r: Int): IntArray {
-        val tmp = IntArray(w * h)
-        val out = IntArray(w * h)
-        boxBlurPass(src, tmp, out, w, h, r)
-        return out
-    }
-
-    private fun boxBlurPass(src: IntArray, tmp: IntArray, out: IntArray, w: Int, h: Int, r: Int) {
-        val span = r * 2 + 1
-        val half = span / 2
-
-        for (y in 0 until h) {
-            var sr = 0
-            var sg = 0
-            var sb = 0
-            val row = y * w
-            for (x in -r..r) {
-                val xx = x.coerceIn(0, w - 1)
-                val px = src[row + xx]
-                sr += (px shr 16) and 0xFF
-                sg += (px shr 8) and 0xFF
-                sb += px and 0xFF
-            }
-            for (x in 0 until w) {
-                tmp[row + x] = (0xFF shl 24) or
-                    (((sr + half) / span) shl 16) or
-                    (((sg + half) / span) shl 8) or
-                    ((sb + half) / span)
-                val addX = (x + r + 1).coerceAtMost(w - 1)
-                val remX = (x - r).coerceAtLeast(0)
-                val add = src[row + addX]
-                val rem = src[row + remX]
-                sr += ((add shr 16) and 0xFF) - ((rem shr 16) and 0xFF)
-                sg += ((add shr 8) and 0xFF) - ((rem shr 8) and 0xFF)
-                sb += (add and 0xFF) - (rem and 0xFF)
-            }
-        }
-
-        for (x in 0 until w) {
-            var sr = 0
-            var sg = 0
-            var sb = 0
-            for (y in -r..r) {
-                val yy = y.coerceIn(0, h - 1)
-                val px = tmp[yy * w + x]
-                sr += (px shr 16) and 0xFF
-                sg += (px shr 8) and 0xFF
-                sb += px and 0xFF
-            }
-            for (y in 0 until h) {
-                out[y * w + x] = (0xFF shl 24) or
-                    (((sr + half) / span) shl 16) or
-                    (((sg + half) / span) shl 8) or
-                    ((sb + half) / span)
-                val addY = (y + r + 1).coerceAtMost(h - 1)
-                val remY = (y - r).coerceAtLeast(0)
-                val add = tmp[addY * w + x]
-                val rem = tmp[remY * w + x]
-                sr += ((add shr 16) and 0xFF) - ((rem shr 16) and 0xFF)
-                sg += ((add shr 8) and 0xFF) - ((rem shr 8) and 0xFF)
-                sb += (add and 0xFF) - (rem and 0xFF)
-            }
-        }
-    }
+    private fun boxBlur(src: IntArray, w: Int, h: Int, r: Int): IntArray =
+        Effects.blur(src, w, h, r)
 
     // ---- grain tile ------------------------------------------------------
 
-    private var noiseCache: Bitmap? = null
+    @Volatile
+    private var noisePxCache: IntArray? = null
 
-    private fun noiseTile(size: Int): Bitmap {
-        noiseCache?.let { if (!it.isRecycled && it.width == size) return it }
-        val rnd = Random(1337)
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val px = IntArray(size * size)
-        // Store opaque 0xFF alpha so Android never premultiplies the channels,
-        // with independent zero-mean bell-shaped noise centred at 128 in R and G.
-        for (i in px.indices) {
-            val lumaNoise = (rnd.nextInt(128) + rnd.nextInt(128)).coerceIn(0, 255)
-            val chromaNoise = (rnd.nextInt(128) + rnd.nextInt(128)).coerceIn(0, 255)
-            px[i] = (0xFF shl 24) or (lumaNoise shl 16) or (chromaNoise shl 8) or lumaNoise
+    private fun noiseTilePixels(): IntArray {
+        noisePxCache?.let { return it }
+        return synchronized(this) {
+            noisePxCache?.let { return@synchronized it }
+            val rnd = Random(1337)
+            // Independent zero-mean bell-shaped noise centred at 128 in R (luma) and G (chroma).
+            IntArray(256 * 256) {
+                val lumaNoise = (rnd.nextInt(128) + rnd.nextInt(128)).coerceIn(0, 255)
+                val chromaNoise = (rnd.nextInt(128) + rnd.nextInt(128)).coerceIn(0, 255)
+                (0xFF shl 24) or (lumaNoise shl 16) or (chromaNoise shl 8) or lumaNoise
+            }.also { noisePxCache = it }
         }
-        bmp.setPixels(px, 0, size, 0, 0, size, size)
-        noiseCache = bmp
-        return bmp
     }
 
     // ---- export ----------------------------------------------------------
@@ -1306,20 +1302,26 @@ object ImageOps {
         whites: Float = 0f,
         blacks: Float = 0f,
         dehaze: Float = 0f,
+        splitShadow: Float = 0f,
+        splitHighlight: Float = 0f,
+        colorGrading: ColorGrading = ColorGrading(),
     ): Bitmap {
-        if (kotlin.math.abs(highlights) < 0.004f &&
-            kotlin.math.abs(shadows) < 0.004f &&
-            kotlin.math.abs(vibrance) < 0.004f &&
-            kotlin.math.abs(hueShift) < 0.004f &&
-            kotlin.math.abs(whites) < 0.004f &&
-            kotlin.math.abs(blacks) < 0.004f &&
-            kotlin.math.abs(dehaze) < 0.004f
-        ) {
-            return src
-        }
+        val hasTone = kotlin.math.abs(highlights) >= 0.004f ||
+            kotlin.math.abs(shadows) >= 0.004f ||
+            kotlin.math.abs(vibrance) >= 0.004f ||
+            kotlin.math.abs(hueShift) >= 0.004f ||
+            kotlin.math.abs(whites) >= 0.004f ||
+            kotlin.math.abs(blacks) >= 0.004f ||
+            kotlin.math.abs(splitShadow) >= 0.004f ||
+            kotlin.math.abs(splitHighlight) >= 0.004f ||
+            !colorGrading.isIdentity
+        val hasDehaze = kotlin.math.abs(dehaze) >= 0.004f
+        if (!hasTone && !hasDehaze) return src
 
-        // Dehaze is a whole-image estimate, so it runs once before the loop.
-        val veiled = if (kotlin.math.abs(dehaze) >= 0.004f) dehaze(src, dehaze) else src
+        // Dehaze is a whole-image estimate, so it runs once before the pixel loop.
+        val veiled = if (hasDehaze) dehaze(src, dehaze) else src
+        if (!hasTone) return veiled
+
         val w = veiled.width
         val h = veiled.height
         val px = IntArray(w * h)
@@ -1327,93 +1329,34 @@ object ImageOps {
         if (veiled !== src) veiled.recycle()
         val out = IntArray(w * h)
 
+        val (hueCos, hueSin) = BlendMath.hueCosSin(hueShift)
+        val preparedGrading = if (colorGrading.isIdentity) null else colorGrading.prepared()
+        val inv255 = 1f / 255f
+        val rgb = FloatArray(3)
+
         for (i in px.indices) {
             val p = px[i]
-            var r = ((p shr 16) and 0xFF).toFloat() / 255f
-            var g = ((p shr 8) and 0xFF).toFloat() / 255f
-            var b = (p and 0xFF).toFloat() / 255f
-
-            var l = r * 0.299f + g * 0.587f + b * 0.114f
-
-            // Whites and blacks move the *ends* of the tone ramp rather than
-            // lifting whole regions: white scales everything above the midpoint
-            // toward clipping, black pulls the bottom toward zero. Highlights and
-            // shadows below recover detail inside those regions instead.
-            if (whites != 0f) {
-                // Smoothly target the upper tone ramp so shadows stay untouched.
-                val t = ((l - 0.25f) / 0.75f).coerceIn(0f, 1f)
-                val wgt = t * t * (3f - 2f * t)
-                val shift = whites * wgt * 0.42f
-                r += shift
-                g += shift
-                b += shift
-            }
-            if (blacks != 0f) {
-                // negative lifts the black point (washed out), positive crushes it
-                val lift = -blacks * 0.22f
-                r += lift
-                g += lift
-                b += lift
-                if (blacks > 0f) {
-                    // a touch of extra contrast only where the pixel is dark
-                    val grip = (1f - l).coerceIn(0f, 1f) * blacks * 0.35f
-                    r -= grip * r
-                    g -= grip * g
-                    b -= grip * b
-                }
-            }
-
-            // shadows lift the low end, highlights recover the top end
-            if (shadows != 0f) {
-                val wgt = (1f - l).coerceIn(0f, 1f)
-                val k = shadows * wgt * 0.45f
-                r += k
-                g += k
-                b += k
-            }
-            if (highlights != 0f) {
-                val wgt = l.coerceIn(0f, 1f)
-                val k = highlights * wgt * 0.45f
-                r += k
-                g += k
-                b += k
-            }
-
-            // vibrance: boost muted colours, leave saturated ones alone
-            if (vibrance != 0f) {
-                val mx = maxOf(r, g, b)
-                val mn = minOf(r, g, b)
-                val sat = mx - mn
-                val boost = vibrance * (1f - sat) * 1.1f
-                val avg = (r + g + b) / 3f
-                r += (r - avg) * boost
-                g += (g - avg) * boost
-                b += (b - avg) * boost
-            }
-
-            // hue rotation around the luma axis
-            if (hueShift != 0f) {
-                val ang = hueShift * Math.PI.toFloat() * 2f
-                val cs = kotlin.math.cos(ang)
-                val sn = kotlin.math.sin(ang)
-                val nr = (0.299f + 0.701f * cs + 0.168f * sn) * r +
-                    (0.587f - 0.587f * cs + 0.330f * sn) * g +
-                    (0.114f - 0.114f * cs - 0.497f * sn) * b
-                val ng = (0.299f - 0.299f * cs - 0.328f * sn) * r +
-                    (0.587f + 0.413f * cs + 0.035f * sn) * g +
-                    (0.114f - 0.114f * cs + 0.292f * sn) * b
-                val nb = (0.299f - 0.300f * cs + 1.250f * sn) * r +
-                    (0.587f - 0.588f * cs - 1.050f * sn) * g +
-                    (0.114f + 0.886f * cs - 0.203f * sn) * b
-                r = nr
-                g = ng
-                b = nb
-            }
-
+            BlendMath.applyToneRgb(
+                rIn = ((p shr 16) and 0xFF) * inv255,
+                gIn = ((p shr 8) and 0xFF) * inv255,
+                bIn = (p and 0xFF) * inv255,
+                highlights = highlights,
+                shadows = shadows,
+                vibrance = vibrance,
+                hueShift = hueShift,
+                hueCos = hueCos,
+                hueSin = hueSin,
+                whites = whites,
+                blacks = blacks,
+                splitShadow = splitShadow,
+                splitHighlight = splitHighlight,
+                grading = preparedGrading,
+                out = rgb,
+            )
             out[i] = (p and 0xFF000000.toInt()) or
-                ((r.coerceIn(0f, 1f) * 255f + 0.5f).toInt().coerceIn(0, 255) shl 16) or
-                ((g.coerceIn(0f, 1f) * 255f + 0.5f).toInt().coerceIn(0, 255) shl 8) or
-                (b.coerceIn(0f, 1f) * 255f + 0.5f).toInt().coerceIn(0, 255)
+                ((rgb[0] * 255f + 0.5f).toInt().coerceIn(0, 255) shl 16) or
+                ((rgb[1] * 255f + 0.5f).toInt().coerceIn(0, 255) shl 8) or
+                (rgb[2] * 255f + 0.5f).toInt().coerceIn(0, 255)
         }
         val res = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         res.setPixels(out, 0, w, 0, 0, w, h)

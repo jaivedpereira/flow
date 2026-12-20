@@ -145,6 +145,8 @@ fun EditorScreen(
     var fastStage by remember { mutableStateOf<Bitmap?>(null) }
     var exportSrc by remember { mutableStateOf<Bitmap?>(null) }
     var currentUri by remember { mutableStateOf<Uri?>(photoUri) }
+    var savedProjectId by remember(initial?.id, currentUri) { mutableStateOf(initial?.id) }
+    var showColorWheels by remember { mutableStateOf(false) }
     var rendered by remember { mutableStateOf<Bitmap?>(null) }
     /** Fully processed frame at 100% strength; the intensity slider blends toward it. */
     var lookStage by remember { mutableStateOf<Bitmap?>(null) }
@@ -249,33 +251,26 @@ fun EditorScreen(
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         val snapshot = state
-        val baseLut = activeLut
+        val baseLut = snapshot.customLut ?: activeLut
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    val stack = ArrayList<Pair<Lut, Float>>()
-                    if (baseLut != null && snapshot.lutIntensity > 0.004f) {
-                        stack += baseLut to snapshot.lutIntensity
-                    }
-                    snapshot.layers
-                        .filter { it.content == LayerContent.CUBE && it.isRenderable }
-                        .forEach { layer ->
-                            val key = layer.lutKey ?: return@forEach
-                            val l = layerLuts[key] ?: LutPack.load(context, key)
-                            if (l != null) stack += l to layer.strength
-                        }
-                    val combined = Lut.combine(stack) ?: error("no active cube")
+                    val baked = CubeIO.bakeFullLook(
+                        state = snapshot,
+                        baseLut = baseLut,
+                        lutResolver = { key -> layerLuts[key] ?: LutPack.load(context, key) },
+                        size = 17,
+                    )
                     val title = snapshot.customLutName
-                        ?: stack.size.takeIf { it > 1 }?.let { "Flow Mix ($it cubes)" }
                         ?: snapshot.lutKey
                         ?: "Flow Look"
                     context.contentResolver.openOutputStream(uri)?.use { os ->
-                        CubeIO.export(combined, java.io.OutputStreamWriter(os), title)
+                        CubeIO.export(baked, java.io.OutputStreamWriter(os), title)
                     } ?: error("no stream")
                 }.isSuccess
             }
             toast = context.getString(
-                if (ok) R.string.cubes_exported else R.string.cubes_export_failed,
+                if (ok) R.string.cubes_look_exported else R.string.cubes_export_failed,
             )
         }
     }
@@ -436,6 +431,12 @@ fun EditorScreen(
         }
     }
 
+    // Layers up to and including the highest active adjustment layer run in the
+    // expensive pass (so content layers under an effect/cube get graded too).
+    // Content layers strictly above all adjustments stay in the cheap finish tail.
+    val lastAdjIdx = state.layers.indexOfLast { it.content.isAdjustment && it.isRenderable }
+    val expensiveLayers = if (lastAdjIdx >= 0) state.layers.take(lastAdjIdx + 1) else emptyList()
+
     // Expensive pass: runs with the exact cube and effect intensities so combining a
     // cube with an effect (or adjustments / crop / stacked cubes) always matches the
     // final export pixel-for-pixel. While dragging, fastRequests updates at half-res
@@ -451,17 +452,18 @@ fun EditorScreen(
         state.effectIntensity,
         state.effectParam,
         state.presetId,
-        // Only vignette and grain are deferred to applyFinish; fade runs in buildMatrix.
+        // Vignette, grain and border run in applyFinish so dragging them stays instant.
         state.adjustments.copy(vignette = 0f, grain = 0f),
         state.transform,
         state.splitShadow,
         state.splitHighlight,
+        state.colorGrading,
         state.curves,
-        state.border,
         state.useMask,
+        state.maskTarget,
         maskVersion,
         state.spots,
-        state.layers.filter { it.content.isAdjustment },
+        expensiveLayers,
         state.hsl,
     ) {
         val src = previewSrc ?: return@LaunchedEffect
@@ -665,18 +667,20 @@ fun EditorScreen(
     }
 
 
-    fun commit(label: String) {
+    fun exportAndSave(share: Boolean, label: String) {
         val src = exportSrc ?: return
         saving = true
         renderStage = RenderStage.PREPARING
-        renderProgress = null
+        renderProgress = 0.12f
         val snapshot = state
         val baseLut = snapshot.customLut ?: activeLut
+        val maskCopy = if (snapshot.useMask && mask.hasContent()) mask.snapshot() else null
         scope.launch {
             renderStage = RenderStage.RENDERING
+            renderProgress = 0.45f
             val out = withContext(Dispatchers.Default) {
                 ImageOps.render(
-                    src, snapshot, baseLut, mask,
+                    src, snapshot, baseLut, maskCopy,
                     customTypeface = { name, bold ->
                         com.zyon.flow.edit.FontStore.typeface(context, name, bold)
                     },
@@ -686,70 +690,44 @@ fun EditorScreen(
                 )
             }
             renderStage = RenderStage.WRITING
-            val ok = try {
-                ImageOps.export(context, out, exportSettings)
-            } finally {
-                if (out !== src) out.recycle()
-            }
-            currentUri?.let { uri ->
-                val id = initial?.id ?: System.currentTimeMillis()
-                ProjectStore.upsert(context, Project.from(uri, snapshot, id))
-                MaskStore.save(context, id, mask)
-            }
-            saving = false
-            toast = if (ok) label else context.getString(R.string.toast_save_failed)
-            onSaved()
-        }
-    }
-
-    /** Render, save, then hand the file to the system share sheet. */
-    fun commitShare() {
-        val src = exportSrc ?: return
-        saving = true
-        renderStage = RenderStage.PREPARING
-        renderProgress = null
-        val snapshot = state
-        val baseLut = snapshot.customLut ?: activeLut
-        scope.launch {
-            renderStage = RenderStage.RENDERING
-            val out = withContext(Dispatchers.Default) {
-                ImageOps.render(
-                    src, snapshot, baseLut, mask,
-                    customTypeface = { name, bold ->
-                        com.zyon.flow.edit.FontStore.typeface(context, name, bold)
-                    },
-                    lutResolver = { key ->
-                        layerLuts[key] ?: runCatching { LutPack.load(context, key) }.getOrNull()
-                    },
-                )
-            }
-            renderStage = RenderStage.WRITING
+            renderProgress = 0.82f
             val savedUri = try {
                 ImageOps.exportUri(context, out, exportSettings)
             } finally {
                 if (out !== src) out.recycle()
             }
+            renderProgress = 1f
             currentUri?.let { uri ->
-                val id = initial?.id ?: System.currentTimeMillis()
+                val id = savedProjectId ?: System.currentTimeMillis().also { savedProjectId = it }
                 ProjectStore.upsert(context, Project.from(uri, snapshot, id))
                 MaskStore.save(context, id, mask)
             }
             saving = false
+            renderProgress = null
             onSaved()
-            if (savedUri != null) {
-                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                    type = exportSettings.format.mime
-                    putExtra(android.content.Intent.EXTRA_STREAM, savedUri)
-                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                runCatching {
-                    context.startActivity(android.content.Intent.createChooser(send, null))
+            if (share) {
+                if (savedUri != null) {
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = exportSettings.format.mime
+                        putExtra(android.content.Intent.EXTRA_STREAM, savedUri)
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    runCatching {
+                        context.startActivity(android.content.Intent.createChooser(send, null))
+                    }
+                } else {
+                    toast = context.getString(R.string.toast_save_failed)
                 }
             } else {
-                toast = context.getString(R.string.toast_save_failed)
+                toast = if (savedUri != null) label else context.getString(R.string.toast_save_failed)
             }
         }
     }
+
+    fun commit(label: String) = exportAndSave(share = false, label = label)
+
+    /** Render, save, then hand the file to the system share sheet. */
+    fun commitShare() = exportAndSave(share = true, label = "")
 
     if (showRecipeDialog) {
         SaveRecipeDialog(
@@ -1493,15 +1471,16 @@ fun EditorScreen(
                                 state = state.copy(customLut = null, customLutName = null)
                             },
                             onExportCube = {
-                                if (activeCubeCount > 0) {
+                                val baseLut = state.customLut ?: activeLut
+                                if (CubeIO.hasBakeableLook(state, baseLut)) {
                                     val baseName = if (activeCubeCount > 1) {
                                         "flow_mix_${activeCubeCount}cubes"
                                     } else {
-                                        state.customLutName ?: state.lutKey ?: "flow"
+                                        state.customLutName ?: state.lutKey ?: "flow_look"
                                     }
                                     cubeExporter.launch("$baseName.cube")
                                 } else {
-                                    toast = context.getString(R.string.cubes_select_first)
+                                    toast = context.getString(R.string.cubes_no_look_to_export)
                                 }
                             },
                         )
@@ -1574,6 +1553,7 @@ fun EditorScreen(
                         MaskControls(
                             useMask = state.useMask,
                             brushing = brushing,
+                            maskTarget = state.maskTarget,
                             onToggleMask = { state = state.copy(useMask = !state.useMask) },
                             onToggleBrush = {
                                 brushing = !brushing
@@ -1583,6 +1563,7 @@ fun EditorScreen(
                                     splitMode = false
                                 }
                             },
+                            onTargetChange = { state = state.copy(maskTarget = it, useMask = true) },
                             onClear = {
                                 mask.clear()
                                 maskVersion++
@@ -1651,6 +1632,39 @@ fun EditorScreen(
                         } else {
                             state.adjustments
                         },
+                        colorGrading = if (editLayer?.content == com.zyon.flow.edit.LayerContent.COLOUR) {
+                            null
+                        } else {
+                            state.colorGrading
+                        },
+                        showWheels = showColorWheels,
+                        onToggleWheels = { showColorWheels = !showColorWheels },
+                        onColorGradingChange = { state = state.copy(colorGrading = it) },
+                        maskActive = state.useMask && state.maskTarget != com.zyon.flow.edit.MaskTarget.EFFECT,
+                        hasMaskContent = mask.hasContent(),
+                        onToggleAdjustMask = {
+                            if (mask.hasContent()) {
+                                val currentlyMaskingAdjust = state.useMask &&
+                                    state.maskTarget != com.zyon.flow.edit.MaskTarget.EFFECT
+                                state = if (currentlyMaskingAdjust) {
+                                    if (state.maskTarget == com.zyon.flow.edit.MaskTarget.BOTH) {
+                                        state.copy(maskTarget = com.zyon.flow.edit.MaskTarget.EFFECT)
+                                    } else {
+                                        state.copy(useMask = false)
+                                    }
+                                } else {
+                                    val nextTarget = if (state.useMask && state.maskTarget == com.zyon.flow.edit.MaskTarget.EFFECT) {
+                                        com.zyon.flow.edit.MaskTarget.BOTH
+                                    } else {
+                                        com.zyon.flow.edit.MaskTarget.ADJUSTMENTS
+                                    }
+                                    state.copy(useMask = true, maskTarget = nextTarget)
+                                }
+                            } else {
+                                state = state.copy(useMask = true, maskTarget = com.zyon.flow.edit.MaskTarget.ADJUSTMENTS)
+                                mode = 1
+                            }
+                        },
                         bins = rgbHist?.luma,
                         rgb = rgbHist,
                         clipping = rgbHist?.let { it.clipDark to it.clipBright } ?: (0f to 0f),
@@ -1701,7 +1715,10 @@ fun EditorScreen(
                                     it.copy(adjustments = Adjustments())
                                 }
                             } else {
-                                state = state.copy(adjustments = Adjustments())
+                                state = state.copy(
+                                    adjustments = Adjustments(),
+                                    colorGrading = com.zyon.flow.edit.ColorGrading(),
+                                )
                             }
                         },
                         onChange = { newAdj ->
@@ -1868,6 +1885,11 @@ fun EditorScreen(
                                 it.copy(opacity = opacity)
                             }
                         },
+                        onBlendModeChange = { id, blend ->
+                            state = com.zyon.flow.edit.Layers.update(state, id) {
+                                it.copy(blendMode = blend)
+                            }
+                        },
                     )
                     8 -> CropPanel(transform = state.transform, onChange = { state = state.copy(transform = it) })
                     9 -> BorderPanel(
@@ -1877,6 +1899,7 @@ fun EditorScreen(
                     else -> RecipePanel(
                         recipes = recipes,
                         clipboardHasContent = com.zyon.flow.edit.EditClipboard.hasContent,
+                        canExportCube = CubeIO.hasBakeableLook(state, state.customLut ?: activeLut),
                         onCopyLook = {
                             com.zyon.flow.edit.EditClipboard.copy(state)
                             toast = copiedMsg
@@ -1884,6 +1907,15 @@ fun EditorScreen(
                         onPasteLook = {
                             state = com.zyon.flow.edit.EditClipboard.paste(state)
                             toast = pastedMsg
+                        },
+                        onExportCube = {
+                            val baseLut = state.customLut ?: activeLut
+                            if (CubeIO.hasBakeableLook(state, baseLut)) {
+                                val baseName = state.customLutName ?: state.lutKey ?: "flow_look"
+                                cubeExporter.launch("$baseName.cube")
+                            } else {
+                                toast = context.getString(R.string.cubes_no_look_to_export)
+                            }
                         },
                         onApply = { recipe ->
                             state = recipe.applyTo(state)
@@ -1912,7 +1944,7 @@ fun EditorScreen(
                             state.layers.any { it.content == LayerContent.EFFECT && it.isRenderable }
                         ) add(1)
                         if (state.adjustments.hasAnyChange() || state.splitShadow != 0f ||
-                            state.splitHighlight != 0f ||
+                            state.splitHighlight != 0f || !state.colorGrading.isIdentity ||
                             state.layers.any { it.content == LayerContent.COLOUR && it.isRenderable }
                         ) add(2)
                         if (!state.curves.isIdentity) add(3)
@@ -2879,6 +2911,13 @@ private fun MiniChip(
 @Composable
 private fun AdjustPanel(
     adjust: Adjustments,
+    colorGrading: com.zyon.flow.edit.ColorGrading? = null,
+    showWheels: Boolean = false,
+    onToggleWheels: () -> Unit = {},
+    onColorGradingChange: (com.zyon.flow.edit.ColorGrading) -> Unit = {},
+    maskActive: Boolean = false,
+    hasMaskContent: Boolean = false,
+    onToggleAdjustMask: () -> Unit = {},
     bins: IntArray?,
     rgb: RgbHistogram? = null,
     clipping: Pair<Float, Float>,
@@ -2888,10 +2927,11 @@ private fun AdjustPanel(
     onCompare: () -> Unit,
     onReset: () -> Unit,
 ) {
+    val canReset = !adjust.isNeutral() || (colorGrading != null && !colorGrading.isIdentity)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 250.dp)
+            .heightIn(max = 280.dp)
             .verticalScroll(rememberScrollState())
             .padding(top = 6.dp, bottom = 4.dp),
     ) {
@@ -2905,12 +2945,33 @@ private fun AdjustPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 3.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             MiniChip(stringResource(R.string.auto_tone), true, onClick = onAutoTone)
+            if (colorGrading != null) {
+                MiniChip(
+                    label = stringResource(R.string.grading_wheels_chip),
+                    enabled = true,
+                    active = showWheels || !colorGrading.isIdentity,
+                    onClick = onToggleWheels,
+                )
+            }
+            MiniChip(
+                label = stringResource(R.string.effects_mask),
+                enabled = true,
+                active = maskActive && hasMaskContent,
+                onClick = onToggleAdjustMask,
+            )
             MiniChip(stringResource(R.string.compare_toggle), true, active = comparing, onClick = onCompare)
             Spacer(Modifier.weight(1f))
-            MiniChip(stringResource(R.string.adjust_reset), enabled = !adjust.isNeutral(), onClick = onReset)
+            MiniChip(stringResource(R.string.adjust_reset), enabled = canReset, onClick = onReset)
+        }
+
+        if (showWheels && colorGrading != null) {
+            ColorWheelsPanel(
+                grading = colorGrading,
+                onChange = onColorGradingChange,
+            )
         }
 
         AdjustRow(stringResource(R.string.adj_exposure), adjust.exposure) { onChange(adjust.copy(exposure = it)) }

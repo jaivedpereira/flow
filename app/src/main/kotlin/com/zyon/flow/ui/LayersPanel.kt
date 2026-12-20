@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +30,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zyon.flow.R
 import com.zyon.flow.edit.EditState
+import com.zyon.flow.edit.LayerBlendMode
 import com.zyon.flow.edit.LayerContent
 import com.zyon.flow.edit.PhotoLayer
 import com.zyon.flow.ui.theme.glass
@@ -82,6 +86,7 @@ fun LayersPanel(
     onMove: (Long, Boolean) -> Unit,
     onDelete: (Long) -> Unit,
     onOpacityChange: (Long, Float) -> Unit = { _, _ -> },
+    onBlendModeChange: (Long, LayerBlendMode) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     // drawn top of stack first
@@ -146,6 +151,7 @@ fun LayersPanel(
                 onDown = { onMove(layer.id, false) },
                 onDelete = { onDelete(layer.id) },
                 onOpacityChange = { v -> onOpacityChange(layer.id, v) },
+                onBlendModeChange = { m -> onBlendModeChange(layer.id, m) },
             )
         }
 
@@ -250,6 +256,7 @@ private fun LayerRow(
     onDown: () -> Unit,
     onDelete: () -> Unit,
     onOpacityChange: (Float) -> Unit,
+    onBlendModeChange: (LayerBlendMode) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -332,9 +339,17 @@ private fun LayerRow(
                 )
                 val subtitle = when {
                     layer.content == LayerContent.EMPTY -> stringResource(R.string.layers_tap_to_fill)
-                    layer.content.isAdjustment && layer.opacity < 0.995f ->
-                        "${layer.content.label.uppercase()} · ${(layer.opacity * 100).toInt()}%"
-                    else -> layer.content.label.uppercase()
+                    else -> buildString {
+                        append(layer.content.label.uppercase())
+                        if (!layer.blendMode.isNormal) {
+                            append(" · ")
+                            append(layer.blendMode.label.uppercase())
+                        }
+                        if (layer.opacity < 0.995f) {
+                            append(" · ")
+                            append("${(layer.opacity * 100).toInt()}%")
+                        }
+                    }
                 }
                 Text(
                     text = subtitle,
@@ -352,9 +367,40 @@ private fun LayerRow(
             }
         }
 
-        // Inline opacity slider for the selected adjustment layer (Cube, Colour, Effect).
-        if (selected && layer.content.isAdjustment && !layer.locked) {
+        // Inline blend mode + opacity controls for any selected non-empty layer.
+        if (selected && layer.content != LayerContent.EMPTY && !layer.locked) {
             val latestOnOpacity by rememberUpdatedState(onOpacityChange)
+            Spacer(Modifier.height(6.dp))
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                items(LayerBlendMode.entries, key = { it.name }) { mode ->
+                    val active = layer.blendMode == mode
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(if (active) FlowCream else FlowElevated)
+                            .border(
+                                1.dp,
+                                if (active) FlowCream else FlowLine,
+                                RoundedCornerShape(7.dp),
+                            )
+                            .clickable { onBlendModeChange(mode) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = mode.label.uppercase(),
+                            color = if (active) Color.Black else FlowTextDim,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 8.sp,
+                            letterSpacing = 0.5.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

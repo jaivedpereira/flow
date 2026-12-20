@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- home & hero -->
+    <string name="lib_stat_photos">%1$d photos</string>
+    <string name="lib_stat_recipes">%1$d recettes</string>
+    <string name="lib_stat_favs">%1$d favs</string>
+    <string name="lib_hero_batch">Lot</string>
+    <string name="lib_custom_look">Retouchée</string>
+
+    <!-- sorting & selection -->
+    <string name="lib_sort_oldest">Plus anciennes</string>
+    <string name="lib_sort_favs">Favoris d\'abord</string>
+    <string name="lib_select_done">Terminé</string>
+    <string name="lib_selected_count">%1$d sélectionnées</string>
+    <string name="lib_select_all">Toutes</string>
+    <string name="lib_select_delete_q">Supprimer %1$d photos sélectionnées ?</string>
+    <string name="lib_select_album">Ajouter à l\'album</string>
+
+    <!-- project actions -->
+    <string name="lib_action_duplicate">Dupliquer le projet</string>
+    <string name="lib_action_favorite">Ajouter aux favoris</string>
+    <string name="lib_action_unfavorite">Retirer des favoris</string>
+    <string name="lib_action_remove_album">Retirer de l\'album</string>
+    <string name="lib_duplicated_toast">Projet dupliqué</string>
+
+    <!-- albums -->
+    <string name="lib_new_album">Nouvel album</string>
+    <string name="lib_album_photos_count">%1$d photos</string>
+    <string name="lib_album_delete_q">Supprimer l\'album \"%1$s\" ?</string>
+    <string name="lib_album_delete_body">Les photos restent dans votre bibliothèque ; seul le groupe d\'album est supprimé.</string>
+    <string name="lib_album_empty">Aucune photo dans cet album. Appuyez longuement sur une photo pour l\'ajouter ici.</string>
+
+    <!-- batch -->
+    <string name="lib_batch_step_format">4 · FORMAT ET QUALITÉ</string>
+    <string name="lib_batch_step_export">5 · EXPORTER</string>
+    <string name="lib_batch_failed_count">%1$d échecs</string>
+    <string name="lib_batch_lossless">Sans perte</string>
+    <string name="lib_batch_recipes_tag">RECETTE</string>
+    <string name="lib_batch_projects_tag">PROJET</string>
+
+    <!-- export sheet -->
+    <string name="lib_format_jpeg_hint">compact</string>
+    <string name="lib_format_png_hint">sans perte</string>
+    <string name="lib_format_webp_hint">moderne</string>
+    <string name="lib_size_original_hint">pleine résolution</string>
+    <string name="lib_size_max_hint">grand côté</string>
+    <string name="lib_quality_max">Maximale</string>
+    <string name="lib_quality_high">Élevée</string>
+    <string name="lib_quality_balanced">Équilibrée</string>
+
+    <!-- about screen -->
+    <string name="lib_about_title">À propos</string>
+    <string name="lib_about_tagline">éditeur photo open source</string>
+    <string name="lib_about_what_title">QU\'EST-CE QUE C\'EST</string>
+    <string name="lib_about_what_p1">Un éditeur photo gratuit et sans compte pour Android. Ouvrez une photo, étalonnez-la avec des cubes 3D, calques et réglages studio, puis exportez-la dans votre galerie.</string>
+    <string name="lib_about_what_p2">Rien ne quitte votre appareil. Aucune connexion, aucun serveur, aucune télémétrie ni abonnement — l\'app fonctionne entièrement en mode avion.</string>
+    <string name="lib_about_storage_title">STOCKAGE ET CACHE</string>
+    <string name="lib_storage_projects">Projets</string>
+    <string name="lib_storage_photos">Copies importées</string>
+    <string name="lib_storage_masks">Masques pinceau</string>
+    <string name="lib_storage_library">Recettes · Albums</string>
+    <string name="lib_storage_cache">Cache temporaire</string>
+    <string name="lib_storage_clear_cache">VIDER LE CACHE</string>
+    <string name="lib_storage_cleared">Cache vidé (%1$s libérés)</string>
+    <string name="lib_storage_already_clean">Le cache est déjà propre</string>
+    <string name="lib_about_tech_title">DÉTAILS TECHNIQUES</string>
+    <string name="lib_tech_luts_label">LUTs intégrées</string>
+    <string name="lib_tech_luts_val">269 cubes · 17³</string>
+    <string name="lib_tech_pipeline_label">Pipeline</string>
+    <string name="lib_tech_pipeline_val">12 étapes · 100 % CPU</string>
+    <string name="lib_tech_layers_label">Calques</string>
+    <string name="lib_tech_layers_val">cube, couleur, effet, texte, sticker</string>
+    <string name="lib_tech_masks_label">Masques</string>
+    <string name="lib_tech_masks_val">pinceau, linéaire, radial, luma, couleur</string>
+    <string name="lib_tech_export_label">Export</string>
+    <string name="lib_tech_export_val">JPEG · PNG · WebP</string>
+    <string name="lib_tech_network_label">Réseau</string>
+    <string name="lib_tech_network_val">aucun (sans permission internet)</string>
+    <string name="lib_about_tech_note">Le rendu tourne volontairement sur CPU pour obtenir un résultat identique sur tous les appareils sans bugs de pilotes GPU.</string>
+    <string name="lib_about_source_label">Code source</string>
+    <string name="lib_about_releases_label">Versions</string>
+    <string name="lib_about_releases_detail">releases · APK direct</string>
+    <string name="lib_about_privacy_title">CONFIDENTIALITÉ</string>
+    <string name="lib_about_privacy_body">Flow ne demande aucune permission internet. Les photos importées sont copiées dans le stockage privé de l\'app ; les originaux de la galerie ne sont jamais modifiés.</string>
+    <string name="lib_about_made_by">créé par jaivedpereira</string>
+
+    <!-- language picker -->
+    <string name="lib_about_language_title">LANGUE</string>
+    <string name="lib_about_language_hint">Choisissez la langue de l\'application sans changer les réglages du téléphone.</string>
+    <string name="lang_system">Système</string>
+
+</resources>

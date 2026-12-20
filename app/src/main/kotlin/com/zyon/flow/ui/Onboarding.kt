@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +25,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -31,7 +34,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,12 +51,15 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zyon.flow.R
+import com.zyon.flow.edit.AppLanguage
+import com.zyon.flow.edit.AppLocale
 import com.zyon.flow.ui.theme.FlowBlack
 import com.zyon.flow.ui.theme.FlowCream
 import com.zyon.flow.ui.theme.FlowElevated
@@ -83,9 +93,15 @@ private val Slides = listOf(
 )
 
 @Composable
-fun OnboardingScreen(onDone: () -> Unit) {
+fun OnboardingScreen(
+    onDone: () -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit = {},
+) {
+    val context = LocalContext.current
     val pager = rememberPagerState(pageCount = { Slides.size })
     val scope = rememberCoroutineScope()
+    var activeLang by remember { mutableStateOf(AppLocale.current(context)) }
+    var showLangBar by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -94,7 +110,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        // top bar: step indicator + skip
+        // top bar: step indicator + language pill + skip
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -109,6 +125,26 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 letterSpacing = 1.4.sp,
                 fontSize = 10.sp,
             )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (showLangBar) FlowCream else FlowElevated)
+                    .border(1.dp, if (showLangBar) FlowCream else FlowLine, RoundedCornerShape(10.dp))
+                    .clickable { showLangBar = !showLangBar }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                Text(
+                    text = if (activeLang == AppLanguage.SYSTEM) {
+                        stringResource(R.string.lang_system)
+                    } else {
+                        activeLang.nativeName
+                    },
+                    color = if (showLangBar) Color.Black else FlowCream,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
             Text(
                 text = stringResource(R.string.onboard_skip),
                 color = FlowTextDim,
@@ -120,6 +156,44 @@ fun OnboardingScreen(onDone: () -> Unit) {
                     .clickable { onDone() }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )
+        }
+        if (showLangBar) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+            ) {
+                items(AppLanguage.entries, key = { it.name }) { lang ->
+                    val selected = lang == activeLang
+                    val label = if (lang == AppLanguage.SYSTEM) {
+                        stringResource(R.string.lang_system)
+                    } else {
+                        lang.nativeName
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (selected) FlowCream else FlowElevated)
+                            .border(1.dp, if (selected) FlowCream else FlowLine, RoundedCornerShape(8.dp))
+                            .clickable {
+                                activeLang = lang
+                                showLangBar = false
+                                onSelectLanguage(lang)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (selected) Color.Black else FlowTextDim,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
         }
 
         HorizontalPager(

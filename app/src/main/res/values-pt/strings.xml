@@ -305,4 +305,19 @@
     <string name="render_rendering_hint">aplicando camadas e ajustes</string>
     <string name="render_writing_hint">salvando na galeria</string>
 
+    <!-- v1.8 colour wheels, mask targets & full-look LUT bake -->
+    <string name="grading_wheels_chip">RODAS</string>
+    <string name="grading_shadows">SOMBRAS</string>
+    <string name="grading_midtones">MÉDIOS</string>
+    <string name="grading_highlights">ALTAS</string>
+    <string name="grading_balance">BALANÇO</string>
+    <string name="grading_wheel_hint">Arraste para tingir · toque 2× para zerar</string>
+    <string name="mask_target_label">ALVO</string>
+    <string name="mask_target_effect">EFEITO</string>
+    <string name="mask_target_adjust">AJUSTES</string>
+    <string name="mask_target_both">AMBOS</string>
+    <string name="recipe_export_cube">.CUBE</string>
+    <string name="cubes_look_exported">Look completo exportado em .cube</string>
+    <string name="cubes_no_look_to_export">Faça um ajuste de cor ou escolha um cubo primeiro</string>
+
 </resources>

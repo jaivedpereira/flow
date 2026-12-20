@@ -80,17 +80,15 @@ val Presets: List<Preset> = listOf(
 fun presetById(id: String?): Preset = Presets.firstOrNull { it.id == id } ?: Presets.first()
 
 /**
- * Fold preset + manual adjustments + split tone into one 4x5 colour matrix.
- * Split tone is approximated with channel shifts, which reads correctly on photos
- * without costing a per-pixel luminance pass.
+ * Pure-Kotlin 4x5 colour matrix builder shared by bitmap rendering and .cube LUT baking.
+ * Split tone and 3-way colour grading run per pixel in [BlendMath.applyToneRgb] so
+ * shadows, midtones and highlights are weighted by real luminance.
  */
-fun buildMatrix(
+fun buildColorMatrixValues(
     preset: Preset,
     adj: Adjustments,
-    splitShadow: Float = 0f,
-    splitHighlight: Float = 0f,
-): android.graphics.ColorMatrix {
-    val m = android.graphics.ColorMatrix()
+): FloatArray {
+    var m = identityColorMatrix()
 
     val brightness = (preset.brightness * (1f + adj.exposure * 0.55f)).coerceIn(0.2f, 2.4f)
     val contrast = (preset.contrast * (1f + adj.contrast * 0.6f)).coerceIn(0.3f, 2.4f)
@@ -99,76 +97,128 @@ fun buildMatrix(
     val warmth = (preset.warmth + adj.warmth * 0.6f).coerceIn(-0.6f, 0.6f)
 
     // brightness
-    m.postConcat(
-        android.graphics.ColorMatrix(
+    if (kotlin.math.abs(brightness - 1f) > 1e-4f) {
+        m = postConcatMatrix(
+            m,
             floatArrayOf(
                 brightness, 0f, 0f, 0f, 0f,
                 0f, brightness, 0f, 0f, 0f,
                 0f, 0f, brightness, 0f, 0f,
                 0f, 0f, 0f, 1f, 0f,
             ),
-        ),
-    )
+        )
+    }
 
     // contrast around mid-grey, then fade lifts the floor toward a matte look
     val c = contrast
     val t = (1f - c) * 127.5f + fade * 45f
-    m.postConcat(
-        android.graphics.ColorMatrix(
+    if (kotlin.math.abs(c - 1f) > 1e-4f || kotlin.math.abs(t) > 1e-4f) {
+        m = postConcatMatrix(
+            m,
             floatArrayOf(
                 c, 0f, 0f, 0f, t,
                 0f, c, 0f, 0f, t,
                 0f, 0f, c, 0f, t,
                 0f, 0f, 0f, 1f, 0f,
             ),
-        ),
-    )
+        )
+    }
 
-    // saturation
-    val sm = android.graphics.ColorMatrix()
-    sm.setSaturation(saturation)
-    m.postConcat(sm)
+    // saturation (Android ColorMatrix Rec.709 weights)
+    if (kotlin.math.abs(saturation - 1f) > 1e-4f) {
+        m = postConcatMatrix(m, saturationMatrixValues(saturation))
+    }
 
     // warmth + tint
     val rShift = warmth * 34f + preset.tintR * 255f
     val gShift = preset.tintG * 255f
     val bShift = -warmth * 34f + preset.tintB * 255f
-    m.postConcat(
-        android.graphics.ColorMatrix(
+    if (kotlin.math.abs(rShift) > 1e-4f || kotlin.math.abs(gShift) > 1e-4f || kotlin.math.abs(bShift) > 1e-4f) {
+        m = postConcatMatrix(
+            m,
             floatArrayOf(
                 1f, 0f, 0f, 0f, rShift,
                 0f, 1f, 0f, 0f, gShift,
                 0f, 0f, 1f, 0f, bShift,
                 0f, 0f, 0f, 1f, 0f,
             ),
-        ),
-    )
-
-    // split tone: shadow = teal(+, cool) / orange(-); highlight = warm(+) / cool(-)
-    if (splitShadow != 0f || splitHighlight != 0f) {
-        val sh = splitShadow.coerceIn(-1f, 1f) * 16f
-        val hi = splitHighlight.coerceIn(-1f, 1f) * 16f
-        m.postConcat(
-            android.graphics.ColorMatrix(
-                floatArrayOf(
-                    1f, 0f, 0f, 0f, hi - sh,
-                    0f, 1f, 0f, 0f, (hi + sh) * 0.15f,
-                    0f, 0f, 1f, 0f, sh - hi,
-                    0f, 0f, 0f, 1f, 0f,
-                ),
-            ),
         )
     }
 
     // desaturate slightly as fade grows, for the washed matte look
     if (fade > 0f) {
-        val fm = android.graphics.ColorMatrix()
-        fm.setSaturation(1f - fade * 0.35f)
-        m.postConcat(fm)
+        m = postConcatMatrix(m, saturationMatrixValues(1f - fade * 0.35f))
     }
 
     return m
 }
+
+fun isIdentityColorMatrix(m: FloatArray): Boolean {
+    for (r in 0..3) {
+        for (c in 0..4) {
+            val expected = if (r == c) 1f else 0f
+            if (kotlin.math.abs(m[r * 5 + c] - expected) > 1e-4f) return false
+        }
+    }
+    return true
+}
+
+/** Apply a 4x5 Android-convention colour matrix (offset in 0..255) to 0..1 RGB. */
+fun applyColorMatrixRgb(m: FloatArray, r: Float, g: Float, b: Float, out: FloatArray) {
+    val inv255 = 1f / 255f
+    out[0] = (m[0] * r + m[1] * g + m[2] * b + m[4] * inv255).coerceIn(0f, 1f)
+    out[1] = (m[5] * r + m[6] * g + m[7] * b + m[9] * inv255).coerceIn(0f, 1f)
+    out[2] = (m[10] * r + m[11] * g + m[12] * b + m[14] * inv255).coerceIn(0f, 1f)
+}
+
+private fun identityColorMatrix(): FloatArray = floatArrayOf(
+    1f, 0f, 0f, 0f, 0f,
+    0f, 1f, 0f, 0f, 0f,
+    0f, 0f, 1f, 0f, 0f,
+    0f, 0f, 0f, 1f, 0f,
+)
+
+private fun saturationMatrixValues(sat: Float): FloatArray {
+    val invSat = 1f - sat
+    val r = 0.213f * invSat
+    val g = 0.715f * invSat
+    val b = 0.072f * invSat
+    return floatArrayOf(
+        r + sat, g, b, 0f, 0f,
+        r, g + sat, b, 0f, 0f,
+        r, g, b + sat, 0f, 0f,
+        0f, 0f, 0f, 1f, 0f,
+    )
+}
+
+/** Compute post * pre in 4x5 affine colour-matrix form (matches Android ColorMatrix.postConcat). */
+private fun postConcatMatrix(pre: FloatArray, post: FloatArray): FloatArray {
+    val out = FloatArray(20)
+    for (row in 0..3) {
+        val ro = row * 5
+        val p0 = post[ro]
+        val p1 = post[ro + 1]
+        val p2 = post[ro + 2]
+        val p3 = post[ro + 3]
+        for (col in 0..3) {
+            out[ro + col] = p0 * pre[col] + p1 * pre[5 + col] + p2 * pre[10 + col] + p3 * pre[15 + col]
+        }
+        out[ro + 4] = p0 * pre[4] + p1 * pre[9] + p2 * pre[14] + p3 * pre[19] + post[ro + 4]
+    }
+    return out
+}
+
+/**
+ * Fold preset + manual adjustments into one Android 4x5 colour matrix.
+ * Legacy [splitShadow]/[splitHighlight] parameters are kept for source compatibility
+ * and now applied with luminance weighting in [ImageOps.applyTone].
+ */
+fun buildMatrix(
+    preset: Preset,
+    adj: Adjustments,
+    @Suppress("UNUSED_PARAMETER") splitShadow: Float = 0f,
+    @Suppress("UNUSED_PARAMETER") splitHighlight: Float = 0f,
+): android.graphics.ColorMatrix = android.graphics.ColorMatrix(buildColorMatrixValues(preset, adj))
 
 fun effectiveVignette(preset: Preset, adj: Adjustments): Float =
     (preset.vignette + adj.vignette * 0.8f).coerceIn(0f, 1f)

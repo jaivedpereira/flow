@@ -41,6 +41,7 @@ data class Recipe(
     val hueShift: Float = 0f,
     val splitShadow: Float = 0f,
     val splitHighlight: Float = 0f,
+    val colorGradingJson: String = "",
     val curvesJson: String = "",
     val hslJson: String = "",
     val borderWidth: Float = 0f,
@@ -97,6 +98,7 @@ data class Recipe(
             ),
             splitShadow = splitShadow,
             splitHighlight = splitHighlight,
+            colorGrading = ColorGrading.decode(colorGradingJson),
             curves = CurveCodec.decodeCurves(curvesJson),
             hsl = CurveCodec.decodeHsl(hslJson),
             border = Border(width = borderWidth, color = borderColor, rounded = borderRounded),
@@ -134,6 +136,7 @@ data class Recipe(
         }
         if (!CurveCodec.decodeCurves(curvesJson).isIdentity) parts += "CRV"
         if (!CurveCodec.decodeHsl(hslJson).isIdentity) parts += "HSL"
+        if (!ColorGrading.decode(colorGradingJson).isIdentity) parts += "GRD"
         return parts.take(3).joinToString(" · ")
     }
 
@@ -171,6 +174,7 @@ data class Recipe(
                 hueShift = state.adjustments.hueShift,
                 splitShadow = state.splitShadow,
                 splitHighlight = state.splitHighlight,
+                colorGradingJson = ColorGrading.encode(state.colorGrading),
                 curvesJson = CurveCodec.encodeCurves(state.curves),
                 hslJson = CurveCodec.encodeHsl(state.hsl),
                 borderWidth = state.border.width,
@@ -250,6 +254,7 @@ object RecipeStore {
                     hueShift = o.optDouble("hueShift", 0.0).toFloat(),
                     splitShadow = o.optDouble("splitShadow", 0.0).toFloat(),
                     splitHighlight = o.optDouble("splitHighlight", 0.0).toFloat(),
+                    colorGradingJson = o.optString("colorGrading", ""),
                     curvesJson = o.optString("curves", ""),
                     hslJson = o.optString("hsl", ""),
                     borderWidth = o.optDouble("borderWidth", 0.0).toFloat(),
@@ -296,6 +301,7 @@ object RecipeStore {
                     put("hueShift", r.hueShift.toDouble())
                     put("splitShadow", r.splitShadow.toDouble())
                     put("splitHighlight", r.splitHighlight.toDouble())
+                    put("colorGrading", r.colorGradingJson)
                     put("curves", r.curvesJson)
                     put("hsl", r.hslJson)
                     put("borderWidth", r.borderWidth.toDouble())

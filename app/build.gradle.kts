@@ -11,17 +11,17 @@ android {
         applicationId = "com.zyon.flow"
         minSdk = 26
         targetSdk = 36
-        versionCode = 20
-        versionName = "1.7"
+        versionCode = 21
+        versionName = "1.8"
         vectorDrawables { useSupportLibrary = true }
     }
 
     signingConfigs {
         create("release") {
-            storeFile = file("keystore/release.keystore")
-            storePassword = "zyon123"
-            keyAlias = "zyon"
-            keyPassword = "zyon123"
+            storeFile = file(System.getenv("FLOW_KEYSTORE_PATH") ?: "keystore/release.keystore")
+            storePassword = System.getenv("FLOW_STORE_PASSWORD") ?: "zyon123"
+            keyAlias = System.getenv("FLOW_KEY_ALIAS") ?: "zyon"
+            keyPassword = System.getenv("FLOW_KEY_PASSWORD") ?: "zyon123"
         }
     }
 
@@ -63,6 +63,10 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 kotlin {
@@ -79,4 +83,7 @@ dependencies {    implementation("androidx.core:core-ktx:1.18.0")
     implementation("androidx.compose.ui:ui-graphics:1.12.1")
     implementation("androidx.compose.foundation:foundation:1.12.1")
     implementation("androidx.compose.material3:material3:1.5.0-alpha28")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

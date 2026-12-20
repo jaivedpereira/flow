@@ -132,19 +132,18 @@ object Effects {
     }
 
     /** Two-pass separable box blur (triangular tent approximation to Gaussian). */
-    private fun blur2Pass(src: IntArray, w: Int, h: Int, radius: Int): IntArray {
+    internal fun blur2Pass(src: IntArray, w: Int, h: Int, radius: Int): IntArray {
         if (radius <= 0 || w <= 0 || h <= 0) return src.copyOf()
         val r1 = (radius * 0.7f).roundToInt().coerceAtLeast(1)
         val tmp = IntArray(w * h)
-        val pass1 = IntArray(w * h)
-        boxBlurPass(src, tmp, pass1, w, h, r1)
-        val pass2 = IntArray(w * h)
-        boxBlurPass(pass1, tmp, pass2, w, h, r1)
-        return pass2
+        val out = IntArray(w * h)
+        boxBlurPass(src, tmp, out, w, h, r1)
+        boxBlurPass(out, tmp, out, w, h, r1)
+        return out
     }
 
     /** Single separable box blur pass: [src] -> [tmp] (horizontal) -> [dst] (vertical). */
-    private fun boxBlurPass(src: IntArray, tmp: IntArray, dst: IntArray, w: Int, h: Int, radius: Int) {
+    internal fun boxBlurPass(src: IntArray, tmp: IntArray, dst: IntArray, w: Int, h: Int, radius: Int) {
         val span = radius * 2 + 1
         val half = span / 2
         for (y in 0 until h) {
@@ -235,6 +234,7 @@ object Effects {
     // ---------------------------------------------------------------- ascii
 
     private val RAMP = " .:-=+*#%@".toCharArray()
+    private val RAMP_STRINGS = Array(RAMP.size) { RAMP[it].toString() }
 
     private fun ascii(src: Bitmap, amount: Float, param: Float): Bitmap {
         if (amount <= 0.001f || src.width <= 0 || src.height <= 0) return src
@@ -273,7 +273,7 @@ object Effects {
                 val level = if (n == 0) 0 else sum / n
                 val idx = (level * (RAMP.size - 1) / 255).coerceIn(0, RAMP.size - 1)
                 if (RAMP[idx] != ' ') {
-                    canvas.drawText(RAMP[idx].toString(), cx.toFloat(), cy + cell * 0.85f, paint)
+                    canvas.drawText(RAMP_STRINGS[idx], cx.toFloat(), cy + cell * 0.85f, paint)
                 }
             }
         }
@@ -497,19 +497,45 @@ object Effects {
 
     // ---------------------------------------------------------------- noise
 
+    @Volatile
+    private var effectNoiseTile: IntArray? = null
+
+    private fun noisePattern(): IntArray {
+        effectNoiseTile?.let { return it }
+        return synchronized(this) {
+            effectNoiseTile?.let { return@synchronized it }
+            val rnd = Random(9001)
+            IntArray(256 * 256) {
+                val nr = rnd.nextInt(-128, 128) and 0xFF
+                val ng = rnd.nextInt(-128, 128) and 0xFF
+                val nb = rnd.nextInt(-128, 128) and 0xFF
+                (nr shl 16) or (ng shl 8) or nb
+            }.also { effectNoiseTile = it }
+        }
+    }
+
     private fun noise(src: Bitmap, amount: Float, param: Float): Bitmap {
         if (amount <= 0.001f || src.width <= 0 || src.height <= 0) return src
         val (px, w, h) = rgba(src)
-        val rnd = Random(9001)
-        val amp = (param.coerceIn(0f, 1f) * 90f).roundToInt().coerceIn(1, 90)
+        val tile = noisePattern()
+        val scale = (param.coerceIn(0f, 1f) * 90f).coerceIn(1f, 90f) / 128f
         val out = IntArray(w * h)
-        for (i in px.indices) {
-            val p = px[i]
-            val n = rnd.nextInt(-amp, amp + 1)
-            val r = (((p shr 16) and 0xFF) + n).coerceIn(0, 255)
-            val g = (((p shr 8) and 0xFF) + n).coerceIn(0, 255)
-            val b = ((p and 0xFF) + n).coerceIn(0, 255)
-            out[i] = (p and 0xFF000000.toInt()) or (r shl 16) or (g shl 8) or b
+        for (y in 0 until h) {
+            val row = y * w
+            val ty = ((y * 137) and 255) shl 8
+            val xOff = (y * 41) and 255
+            for (x in 0 until w) {
+                val i = row + x
+                val p = px[i]
+                val t = tile[ty + ((x + xOff) and 255)]
+                val dr = (((t shr 16) and 0xFF).toByte().toInt() * scale).roundToInt()
+                val dg = (((t shr 8) and 0xFF).toByte().toInt() * scale).roundToInt()
+                val db = ((t and 0xFF).toByte().toInt() * scale).roundToInt()
+                val r = (((p shr 16) and 0xFF) + dr).coerceIn(0, 255)
+                val g = (((p shr 8) and 0xFF) + dg).coerceIn(0, 255)
+                val b = ((p and 0xFF) + db).coerceIn(0, 255)
+                out[i] = (p and 0xFF000000.toInt()) or (r shl 16) or (g shl 8) or b
+            }
         }
         return mix(src, toBitmap(out, w, h), amount)
     }

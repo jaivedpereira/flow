@@ -85,4 +85,9 @@
     <string name="lib_about_privacy_body">Flow requests no internet permission. Imported photos are copied into private app storage; originals in your gallery are never modified.</string>
     <string name="lib_about_made_by">made by jaivedpereira</string>
 
+    <!-- language picker -->
+    <string name="lib_about_language_title">LANGUAGE</string>
+    <string name="lib_about_language_hint">Choose the app language without changing your phone settings.</string>
+    <string name="lang_system">System</string>
+
 </resources>
