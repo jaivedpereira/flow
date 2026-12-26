@@ -6,7 +6,13 @@ package com.zyon.flow.ui
 
 import com.zyon.flow.R
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -52,6 +59,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zyon.flow.edit.Border
@@ -60,11 +68,18 @@ import com.zyon.flow.edit.CurveLibrary
 import com.zyon.flow.edit.CurvePoint
 import com.zyon.flow.edit.CurvePreset
 import com.zyon.flow.edit.Curves
+import com.zyon.flow.edit.ExifInfo
+import com.zyon.flow.edit.FrameStyle
 import com.zyon.flow.ui.theme.FlowCream
 import com.zyon.flow.ui.theme.FlowElevated
 import com.zyon.flow.ui.theme.FlowLine
+import com.zyon.flow.ui.theme.FlowMono
 import com.zyon.flow.ui.theme.FlowText
 import com.zyon.flow.ui.theme.FlowTextDim
+import com.zyon.flow.ui.theme.GlassTint
+import com.zyon.flow.ui.theme.LiquidMotion
+import com.zyon.flow.ui.theme.glass
+import com.zyon.flow.ui.theme.glassControl
 
 private val CHANNELS = listOf("RGB", "R", "G", "B")
 
@@ -132,16 +147,21 @@ fun CurvesPanel(
                     "B" -> Color(0xFF6BB6FF)
                     else -> FlowCream
                 }
+                val chipBg by animateColorAsState(
+                    targetValue = if (selected) FlowElevated else Color.Transparent,
+                    animationSpec = LiquidMotion.expandSpec(),
+                    label = "curveChannelBg",
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (selected) FlowElevated else Color.Transparent)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(chipBg)
                         .border(
                             1.dp,
-                            if (selected) tint else FlowLine,
-                            RoundedCornerShape(8.dp),
+                            if (selected) tint else FlowLine.copy(alpha = 0.7f),
+                            RoundedCornerShape(999.dp),
                         )
                         .clickable { channel = idx }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -317,9 +337,7 @@ private fun CurveEditor(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(FlowElevated)
-            .border(1.dp, FlowLine, RoundedCornerShape(10.dp))
+            .glass(shape = RoundedCornerShape(14.dp), tint = GlassTint.CONTROL, rimAlpha = 0.24f)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onDoubleTap = { off ->
@@ -359,52 +377,57 @@ private fun CurveEditor(
                 )
             },
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val pad = size.minDimension * 0.06f
-            val w = size.width - pad * 2
-            val h = size.height - pad * 2
+        val lut = remember(curve) { curve.lut() }
+        val gridColor = FlowTextDim.copy(alpha = 0.18f)
+        val diagColor = FlowTextDim.copy(alpha = 0.25f)
+        val outlineColor = Color.Black.copy(alpha = 0.55f)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val pad = size.minDimension * 0.06f
+                    val w = size.width - pad * 2
+                    val h = size.height - pad * 2
+                    val path = Path()
+                    for (i in 0..255) {
+                        val x = pad + w * (i / 255f)
+                        val y = pad + h * (1f - lut[i] / 255f)
+                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    val curveStroke = Stroke(width = 2.2f)
+                    val pointOutlineStroke = Stroke(width = 1.2f)
 
-            // grid
-            val grid = FlowTextDim.copy(alpha = 0.18f)
-            for (i in 0..4) {
-                val x = pad + w * i / 4f
-                val y = pad + h * i / 4f
-                drawLine(grid, Offset(x, pad), Offset(x, pad + h), strokeWidth = 1f)
-                drawLine(grid, Offset(pad, y), Offset(pad + w, y), strokeWidth = 1f)
-            }
-            // identity diagonal
-            drawLine(
-                FlowTextDim.copy(alpha = 0.25f),
-                Offset(pad, pad + h),
-                Offset(pad + w, pad),
-                strokeWidth = 1f,
-            )
-
-            // curve
-            val lut = curve.lut()
-            val path = Path()
-            for (i in 0..255) {
-                val x = pad + w * (i / 255f)
-                val y = pad + h * (1f - lut[i] / 255f)
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
-            drawPath(path, tint, style = Stroke(width = 2.2f))
-
-            // control points
-            curve.points.forEach { p ->
-                drawCircle(
-                    color = tint,
-                    radius = 4.5f,
-                    center = Offset(pad + w * p.x, pad + h * (1f - p.y)),
-                )
-                drawCircle(
-                    color = Color.Black.copy(alpha = 0.55f),
-                    radius = 4.5f,
-                    center = Offset(pad + w * p.x, pad + h * (1f - p.y)),
-                    style = Stroke(width = 1.2f),
-                )
-            }
-        }
+                    onDrawBehind {
+                        // grid
+                        for (i in 0..4) {
+                            val x = pad + w * i / 4f
+                            val y = pad + h * i / 4f
+                            drawLine(gridColor, Offset(x, pad), Offset(x, pad + h), strokeWidth = 1f)
+                            drawLine(gridColor, Offset(pad, y), Offset(pad + w, y), strokeWidth = 1f)
+                        }
+                        // identity diagonal
+                        drawLine(
+                            diagColor,
+                            Offset(pad, pad + h),
+                            Offset(pad + w, pad),
+                            strokeWidth = 1f,
+                        )
+                        // curve
+                        drawPath(path, tint, style = curveStroke)
+                        // control points
+                        curve.points.forEach { p ->
+                            val pt = Offset(pad + w * p.x, pad + h * (1f - p.y))
+                            drawCircle(color = tint, radius = 4.5f, center = pt)
+                            drawCircle(
+                                color = outlineColor,
+                                radius = 4.5f,
+                                center = pt,
+                                style = pointOutlineStroke,
+                            )
+                        }
+                    }
+                },
+        )
     }
 }
 
@@ -413,106 +436,25 @@ fun BorderPanel(
     border: Border,
     modifier: Modifier = Modifier,
     onChange: (Border) -> Unit,
+    exifInfo: ExifInfo? = null,
+    activeLutName: String? = null,
 ) {
     val latestBorder by rememberUpdatedState(border)
     val latestOnChange by rememberUpdatedState(onChange)
+    val isExifFrame = border.frameStyle == FrameStyle.EXIF_LIGHT ||
+        border.frameStyle == FrameStyle.EXIF_DARK ||
+        border.frameStyle == FrameStyle.FILM_STRIP
+
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(max = 250.dp)
+            .heightIn(max = 280.dp)
             .verticalScroll(rememberScrollState())
-            .padding(top = 10.dp),
+            .padding(top = 10.dp, bottom = 8.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.border_width),
-                style = MaterialTheme.typography.labelSmall,
-                fontSize = 9.sp,
-                letterSpacing = 1.2.sp,
-                color = if (border.width > 0.001f) FlowCream else FlowTextDim,
-                modifier = Modifier
-                    .width(70.dp)
-                    .pointerInput(Unit) {
-                        detectTapGestures(onDoubleTap = { latestOnChange(latestBorder.copy(width = 0f)) })
-                    },
-            )
-            androidx.compose.material3.Slider(
-                value = border.width,
-                onValueChange = { onChange(border.copy(width = it)) },
-                valueRange = 0f..0.10f,
-                colors = androidx.compose.material3.SliderDefaults.colors(
-                    thumbColor = FlowCream,
-                    activeTrackColor = FlowCream.copy(alpha = 0.85f),
-                    inactiveTrackColor = FlowLine,
-                ),
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = "${(border.width * 1000).toInt()}",
-                style = MaterialTheme.typography.labelSmall,
-                fontSize = 10.sp,
-                color = FlowCream,
-                textAlign = TextAlign.End,
-                modifier = Modifier
-                    .width(34.dp)
-                    .pointerInput(Unit) {
-                        detectTapGestures(onDoubleTap = { latestOnChange(latestBorder.copy(width = 0f)) })
-                    },
-            )
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.border_radius),
-                style = MaterialTheme.typography.labelSmall,
-                fontSize = 9.sp,
-                letterSpacing = 1.2.sp,
-                color = if (border.rounded > 0.001f) FlowCream else FlowTextDim,
-                modifier = Modifier
-                    .width(70.dp)
-                    .pointerInput(Unit) {
-                        detectTapGestures(onDoubleTap = { latestOnChange(latestBorder.copy(rounded = 0f)) })
-                    },
-            )
-            androidx.compose.material3.Slider(
-                value = border.rounded,
-                onValueChange = { onChange(border.copy(rounded = it)) },
-                valueRange = 0f..0.30f,
-                colors = androidx.compose.material3.SliderDefaults.colors(
-                    thumbColor = FlowCream,
-                    activeTrackColor = FlowCream.copy(alpha = 0.85f),
-                    inactiveTrackColor = FlowLine,
-                ),
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = "${(border.rounded * 100).toInt()}",
-                style = MaterialTheme.typography.labelSmall,
-                fontSize = 10.sp,
-                color = FlowCream,
-                textAlign = TextAlign.End,
-                modifier = Modifier
-                    .width(34.dp)
-                    .pointerInput(Unit) {
-                        detectTapGestures(onDoubleTap = { latestOnChange(latestBorder.copy(rounded = 0f)) })
-                    },
-            )
-        }
-
-        Spacer(Modifier.height(8.dp))
-
+        // ---- frame style selector
         Text(
-            text = stringResource(R.string.border_colour),
+            text = stringResource(R.string.v19_frame_style_title),
             style = MaterialTheme.typography.labelSmall,
             fontSize = 9.sp,
             letterSpacing = 1.2.sp,
@@ -521,25 +463,313 @@ fun BorderPanel(
         )
         LazyRow(
             contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(Border.Palette.toList(), key = { it }) { c ->
-                val selected = border.color == c
+            items(FrameStyle.entries, key = { it.id }) { style ->
+                val selected = border.frameStyle == style
+                val label = when (style) {
+                    FrameStyle.NONE -> stringResource(R.string.v19_frame_none)
+                    FrameStyle.CLEAN -> stringResource(R.string.v19_frame_clean)
+                    FrameStyle.EXIF_LIGHT -> stringResource(R.string.v19_frame_exif_light)
+                    FrameStyle.EXIF_DARK -> stringResource(R.string.v19_frame_exif_dark)
+                    FrameStyle.FILM_STRIP -> stringResource(R.string.v19_frame_film)
+                }
+                val bg by animateColorAsState(
+                    targetValue = if (selected) FlowCream else FlowElevated.copy(alpha = 0.85f),
+                    animationSpec = LiquidMotion.expandSpec(),
+                    label = "frameStyleChipBg",
+                )
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(Color(c))
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(bg)
                         .border(
-                            width = if (selected) 2.5.dp else 1.dp,
-                            color = if (selected) FlowCream else FlowLine,
-                            shape = CircleShape,
+                            1.dp,
+                            if (selected) FlowCream else FlowLine.copy(alpha = 0.7f),
+                            RoundedCornerShape(999.dp),
                         )
-                        .clickable { onChange(border.copy(color = c)) },
-                )
+                        .clickable { onChange(border.copy(frameStyle = style)) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.5.sp,
+                        color = if (selected) Color.Black else FlowText,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
             }
         }
-        Spacer(Modifier.height(8.dp))
+
+        // ---- clean border controls (width, radius, colour)
+        AnimatedVisibility(
+            visible = border.frameStyle == FrameStyle.CLEAN,
+            enter = expandVertically(LiquidMotion.expandSpec()) +
+                fadeIn(tween(LiquidMotion.FastFadeDurationMs)),
+            exit = shrinkVertically(LiquidMotion.collapseSpec()) +
+                fadeOut(tween(130)),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.border_width),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 9.sp,
+                        letterSpacing = 1.2.sp,
+                        color = if (border.width > 0.001f) FlowCream else FlowTextDim,
+                        modifier = Modifier
+                            .width(70.dp)
+                            .pointerInput(Unit) {
+                                detectTapGestures(onDoubleTap = { latestOnChange(latestBorder.copy(width = 0f)) })
+                            },
+                    )
+                    androidx.compose.material3.Slider(
+                        value = border.width,
+                        onValueChange = { onChange(border.copy(width = it)) },
+                        valueRange = 0f..0.10f,
+                        colors = androidx.compose.material3.SliderDefaults.colors(
+                            thumbColor = FlowCream,
+                            activeTrackColor = FlowCream.copy(alpha = 0.85f),
+                            inactiveTrackColor = FlowLine,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "${(border.width * 1000).toInt()}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        color = FlowCream,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier
+                            .width(34.dp)
+                            .pointerInput(Unit) {
+                                detectTapGestures(onDoubleTap = { latestOnChange(latestBorder.copy(width = 0f)) })
+                            },
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.border_radius),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 9.sp,
+                        letterSpacing = 1.2.sp,
+                        color = if (border.rounded > 0.001f) FlowCream else FlowTextDim,
+                        modifier = Modifier
+                            .width(70.dp)
+                            .pointerInput(Unit) {
+                                detectTapGestures(onDoubleTap = { latestOnChange(latestBorder.copy(rounded = 0f)) })
+                            },
+                    )
+                    androidx.compose.material3.Slider(
+                        value = border.rounded,
+                        onValueChange = { onChange(border.copy(rounded = it)) },
+                        valueRange = 0f..0.30f,
+                        colors = androidx.compose.material3.SliderDefaults.colors(
+                            thumbColor = FlowCream,
+                            activeTrackColor = FlowCream.copy(alpha = 0.85f),
+                            inactiveTrackColor = FlowLine,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "${(border.rounded * 100).toInt()}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        color = FlowCream,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier
+                            .width(34.dp)
+                            .pointerInput(Unit) {
+                                detectTapGestures(onDoubleTap = { latestOnChange(latestBorder.copy(rounded = 0f)) })
+                            },
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    text = stringResource(R.string.border_colour),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 9.sp,
+                    letterSpacing = 1.2.sp,
+                    color = FlowTextDim,
+                    modifier = Modifier.padding(start = 20.dp, bottom = 6.dp),
+                )
+                val borderPalette = remember { Border.Palette.toList() }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(borderPalette, key = { it }) { c ->
+                        val selected = border.color == c
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(Color(c))
+                                .border(
+                                    width = if (selected) 2.5.dp else 1.dp,
+                                    color = if (selected) FlowCream else FlowLine,
+                                    shape = CircleShape,
+                                )
+                                .clickable { onChange(border.copy(color = c)) },
+                        )
+                    }
+                }
+            }
+        }
+
+        // ---- EXIF / Film frame controls (Show LUT name toggle + metadata preview)
+        AnimatedVisibility(
+            visible = isExifFrame,
+            enter = expandVertically(LiquidMotion.expandSpec()) +
+                fadeIn(tween(LiquidMotion.FastFadeDurationMs)),
+            exit = shrinkVertically(LiquidMotion.collapseSpec()) +
+                fadeOut(tween(130)),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // Show LUT name toggle
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassControl(
+                            shape = RoundedCornerShape(12.dp),
+                            tint = if (border.showLutName) GlassTint.ACTIVE else GlassTint.CONTROL,
+                        )
+                        .then(
+                            if (border.showLutName) {
+                                Modifier.border(
+                                    1.dp,
+                                    FlowCream.copy(alpha = 0.55f),
+                                    RoundedCornerShape(12.dp),
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .clickable { onChange(border.copy(showLutName = !border.showLutName)) }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.v19_frame_show_lut),
+                            color = if (border.showLutName) FlowCream else FlowText,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = activeLutName?.takeIf { it.isNotBlank() }
+                                ?: stringResource(R.string.v19_frame_show_lut_hint),
+                            color = FlowTextDim,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 8.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(
+                                if (border.showLutName) {
+                                    FlowCream.copy(alpha = 0.22f)
+                                } else {
+                                    FlowLine.copy(alpha = 0.45f)
+                                },
+                            )
+                            .border(
+                                0.75.dp,
+                                if (border.showLutName) FlowCream.copy(alpha = 0.65f) else FlowLine,
+                                CircleShape,
+                            )
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = if (border.showLutName) "ON" else "OFF",
+                            color = if (border.showLutName) FlowCream else FlowTextDim,
+                            fontFamily = FlowMono,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+
+                // Compact EXIF metadata preview line
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glass(shape = RoundedCornerShape(12.dp), tint = GlassTint.PANEL, rimAlpha = 0.18f)
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.v19_frame_meta_title),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 7.5.sp,
+                        letterSpacing = 1.2.sp,
+                        color = FlowTextDim.copy(alpha = 0.75f),
+                    )
+                    if (exifInfo == null || exifInfo.isEmpty) {
+                        Text(
+                            text = stringResource(R.string.v19_frame_no_exif),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 9.sp,
+                            color = FlowTextDim.copy(alpha = 0.75f),
+                        )
+                    } else {
+                        val headerLine = listOf(exifInfo.camera, exifInfo.lens)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" · ")
+                        val detailLine = listOf(exifInfo.settings, exifInfo.date)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" · ")
+                        if (headerLine.isNotBlank()) {
+                            Text(
+                                text = headerLine,
+                                color = FlowText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (detailLine.isNotBlank()) {
+                            Text(
+                                text = detailLine,
+                                color = FlowCream.copy(alpha = 0.82f),
+                                fontFamily = FlowMono,
+                                fontSize = 8.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -547,11 +777,9 @@ fun BorderPanel(
 private fun SmallChip(label: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(FlowElevated)
-            .border(1.dp, FlowLine, RoundedCornerShape(8.dp))
+            .glassControl(shape = RoundedCornerShape(999.dp), tint = GlassTint.CONTROL)
             .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         Text(
             text = label,
@@ -605,7 +833,13 @@ fun MaskControls(
             MaskChip(stringResource(R.string.effects_clear), active = false, onClick = onClear)
             MaskChip(stringResource(R.string.effects_invert), active = false, onClick = onInvert)
         }
-        if (useMask) {
+        AnimatedVisibility(
+            visible = useMask,
+            enter = expandVertically(LiquidMotion.expandSpec()) +
+                fadeIn(tween(LiquidMotion.FastFadeDurationMs)),
+            exit = shrinkVertically(LiquidMotion.collapseSpec()) +
+                fadeOut(tween(130)),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -643,13 +877,18 @@ fun MaskControls(
 
 @Composable
 private fun MaskChip(label: String, active: Boolean, onClick: () -> Unit) {
+    val bg by animateColorAsState(
+        targetValue = if (active) FlowCream else FlowElevated.copy(alpha = 0.85f),
+        animationSpec = LiquidMotion.expandSpec(),
+        label = "maskChipBg",
+    )
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (active) FlowCream else FlowElevated)
-            .border(1.dp, if (active) FlowCream else FlowLine, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .border(1.dp, if (active) FlowCream else FlowLine.copy(alpha = 0.7f), RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 5.dp),
+            .padding(horizontal = 10.dp, vertical = 5.dp),
     ) {
         Text(
             text = label,

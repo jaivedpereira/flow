@@ -6,15 +6,34 @@ package com.zyon.flow.ui
 
 import com.zyon.flow.R
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -27,6 +46,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,8 +66,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,16 +79,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.geometry.Offset
@@ -85,6 +110,9 @@ import com.zyon.flow.edit.CubeTag
 import com.zyon.flow.edit.EditState
 import com.zyon.flow.edit.Effect
 import com.zyon.flow.edit.Effects
+import com.zyon.flow.edit.ExifInfo
+import com.zyon.flow.edit.GpuPreviewParams
+import com.zyon.flow.edit.GpuPreviewShader
 import com.zyon.flow.edit.ImageOps
 import com.zyon.flow.edit.LayerContent
 import com.zyon.flow.edit.Layers
@@ -94,12 +122,14 @@ import com.zyon.flow.edit.LutPack
 import com.zyon.flow.edit.MaskStore
 import com.zyon.flow.edit.CubeIO
 import com.zyon.flow.edit.MaskData
-import com.zyon.flow.edit.MaskGeometry
 import com.zyon.flow.edit.MaskShape
 import com.zyon.flow.edit.MaskShapes
 import com.zyon.flow.edit.Overlays
 import com.zyon.flow.edit.PhotoLayer
 import com.zyon.flow.edit.Prefs
+import com.zyon.flow.edit.ProjectSnapshot
+import com.zyon.flow.edit.RecipeShare
+import com.zyon.flow.edit.SnapshotStore
 import com.zyon.flow.edit.TextLayer
 import com.zyon.flow.edit.Transform
 import com.zyon.flow.edit.PhotoStore
@@ -109,24 +139,147 @@ import com.zyon.flow.edit.Project
 import com.zyon.flow.edit.ProjectStore
 import com.zyon.flow.edit.Recipe
 import com.zyon.flow.edit.RecipeStore
-import com.zyon.flow.ui.theme.glass
+import com.zyon.flow.ui.theme.DarkroomAmbientBackdrop
+import com.zyon.flow.ui.theme.FlowLiquidGlassDefaults
+import com.zyon.flow.ui.theme.LiquidGlassBar
+import com.zyon.flow.ui.theme.LiquidGlassCorners
+import com.zyon.flow.ui.theme.LiquidGlassGroup
+import com.zyon.flow.ui.theme.LiquidGlassIconButton
+import com.zyon.flow.ui.theme.LiquidGlassPill
+import com.zyon.flow.ui.theme.LiquidGlassScope
+import com.zyon.flow.ui.theme.LiquidGlassSheet
+import com.zyon.flow.ui.theme.LiquidGlassSurface
+import com.zyon.flow.ui.theme.LiquidMotion
 import com.zyon.flow.ui.theme.glassControl
 import com.zyon.flow.ui.theme.GlassTint
 import com.zyon.flow.ui.theme.FlowBlack
 import com.zyon.flow.ui.theme.FlowCream
 import com.zyon.flow.ui.theme.FlowElevated
+import com.zyon.flow.ui.theme.FlowGlassRimBottom
+import com.zyon.flow.ui.theme.FlowGlassRimTop
 import com.zyon.flow.ui.theme.FlowLine
+import com.zyon.flow.ui.theme.FlowMono
+import com.zyon.flow.ui.theme.FlowOnPrimary
+import com.zyon.flow.ui.theme.FlowOutline
+import com.zyon.flow.ui.theme.FlowPrimaryTrack
+import com.zyon.flow.ui.theme.FlowRaised
 import com.zyon.flow.ui.theme.FlowSurface
 import com.zyon.flow.ui.theme.FlowText
 import com.zyon.flow.ui.theme.FlowTextDim
+import com.zyon.flow.ui.theme.rememberLiquidGlassGroup
+import com.zyon.flow.ui.theme.rememberLiquidPressState
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val PREVIEW_MAX = 900
+private const val PREVIEW_MIN_MAX_DIM = 1600
+private const val PREVIEW_CEILING_MAX_DIM = 2048
+private const val FAST_PREVIEW_MAX = 800
 private const val EXPORT_MAX = 3000
+
+/**
+ * Computes a screen-adaptive editor preview long-edge target in pixels.
+ * Keeps 1080p phones at 1600px (4:3 = 1.92 MP, staying under ImageOps' 2 MP detail
+ * cap while exceeding 1080px display width) and scales up to 2048px on 1.5K/QHD+ displays.
+ */
+internal fun editorPreviewMaxDim(screenWidthPx: Int, screenHeightPx: Int): Int {
+    val shortEdge = minOf(screenWidthPx, screenHeightPx)
+    val scaled = kotlin.math.round(shortEdge * 1.45f).toInt()
+    return scaled.coerceIn(PREVIEW_MIN_MAX_DIM, PREVIEW_CEILING_MAX_DIM)
+}
+
+/** Target dimensions for the interactive drag preview without upscaling small photos. */
+internal fun fastPreviewSize(
+    width: Int,
+    height: Int,
+    maxDim: Int = FAST_PREVIEW_MAX,
+): Pair<Int, Int> {
+    if (width <= 0 || height <= 0) return width.coerceAtLeast(1) to height.coerceAtLeast(1)
+    val longEdge = maxOf(width, height)
+    if (longEdge <= maxDim) return width to height
+    val scale = maxDim.toFloat() / longEdge.toFloat()
+    return (width * scale).toInt().coerceAtLeast(1) to (height * scale).toInt().coerceAtLeast(1)
+}
+
+private suspend fun buildFastPreview(src: Bitmap): Bitmap {
+    val (tw, th) = fastPreviewSize(src.width, src.height)
+    if (tw == src.width && th == src.height) return src
+    return withContext(Dispatchers.Default) {
+        Bitmap.createScaledBitmap(src, tw, th, true)
+    }
+}
+
+private data class FastRenderRequest(
+    val gen: Long,
+    val state: EditState,
+)
+
+private data class CroppedPreviewCache(
+    val transform: Transform,
+    val full: Bitmap,
+    val fast: Bitmap,
+)
+
+/**
+ * Return only non-empty per-layer masks whose layer in [editState] currently carries
+ * a non-blank `maskId`, keeping Undo/Redo and Snapshot restores consistent with disk state.
+ */
+private fun activeLayerMasksFor(
+    editState: EditState,
+    masks: Map<Long, MaskData>,
+): Map<Long, MaskData> {
+    if (masks.isEmpty() || editState.layers.isEmpty()) return emptyMap()
+    val out = HashMap<Long, MaskData>(masks.size)
+    editState.layers.forEach { layer ->
+        if (!layer.maskId.isNullOrBlank()) {
+            masks[layer.id]?.takeIf { !it.isEmpty }?.let { out[layer.id] = it }
+        }
+    }
+    return out
+}
+
+/**
+ * Coordinates interactive low-res [fastStage] updates against settled full-res [lookStage]
+ * renders so a late fast render can never overwrite a settled full-resolution frame, while
+ * still allowing smooth live updates during continuous slider drags.
+ */
+internal class PreviewRenderGate {
+    private var latestGen: Long = 0L
+    private var settledGen: Long = 0L
+    private var appliedFastGen: Long = 0L
+
+    @Synchronized
+    fun nextGeneration(): Long {
+        latestGen += 1L
+        return latestGen
+    }
+
+    @Synchronized
+    fun isFastEligible(gen: Long): Boolean = gen > settledGen && gen >= appliedFastGen
+
+    @Synchronized
+    fun shouldApplyFast(gen: Long): Boolean {
+        if (gen <= settledGen || gen < appliedFastGen) return false
+        appliedFastGen = gen
+        return true
+    }
+
+    @Synchronized
+    fun markFullSettled(gen: Long): Boolean {
+        if (gen != latestGen) return false
+        settledGen = gen
+        return true
+    }
+
+    @Synchronized
+    fun reset() {
+        latestGen += 1L
+        settledGen = latestGen
+        appliedFastGen = latestGen
+    }
+}
 
 @Composable
 fun EditorScreen(
@@ -137,6 +290,12 @@ fun EditorScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val previewMax = remember(context) {
+        context.resources.displayMetrics.let { dm ->
+            editorPreviewMaxDim(dm.widthPixels, dm.heightPixels)
+        }
+    }
+    val renderGate = remember { PreviewRenderGate() }
 
     var previewSrc by remember { mutableStateOf<Bitmap?>(null) }
     /** Half-size copy of previewSrc. Used for in-between frames during a drag. */
@@ -152,7 +311,24 @@ fun EditorScreen(
     var lookStage by remember { mutableStateOf<Bitmap?>(null) }
     var state by remember { mutableStateOf(initial?.toState() ?: EditState()) }
     var activeLut by remember { mutableStateOf<Lut?>(null) }
+    var exifInfo by remember { mutableStateOf<ExifInfo?>(null) }
+    var croppedPreview by remember { mutableStateOf<CroppedPreviewCache?>(null) }
+    var layerMasks by remember { mutableStateOf<Map<Long, MaskData>>(emptyMap()) }
+    var brushErase by remember { mutableStateOf(false) }
+    var loupeTouchPos by remember { mutableStateOf<Offset?>(null) }
+    var shapeApplyVersion by remember { mutableIntStateOf(0) }
+    var snapshots by remember { mutableStateOf<List<ProjectSnapshot>>(emptyList()) }
+    var showSnapshotsSheet by remember { mutableStateOf(false) }
+    var showLutCompare by remember { mutableStateOf(false) }
+    var showImportRecipeDialog by remember { mutableStateOf(false) }
+    var shareRecipeTarget by remember { mutableStateOf<Recipe?>(null) }
+    var qrRecipeTarget by remember { mutableStateOf<Recipe?>(null) }
+    var pendingExportRecipe by remember { mutableStateOf<Recipe?>(null) }
+    var lookStageAdj by remember { mutableStateOf(state.adjustments) }
+    var fastStageAdj by remember { mutableStateOf(state.adjustments) }
+    var renderedAdj by remember { mutableStateOf(state.adjustments) }
     var mode by remember { mutableIntStateOf(0) }
+    var trayExpanded by remember { mutableStateOf(true) }
     var holdingOriginal by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     /** Which stage the export overlay is reporting, and how far along. */
@@ -161,20 +337,21 @@ fun EditorScreen(
     var toast by remember { mutableStateOf<String?>(null) }
     var mask by remember { mutableStateOf(MaskData()) }
     var brushing by remember { mutableStateOf(false) }
-    var brushRadius by remember { mutableStateOf(0.10f) }
+    var brushRadius by remember { mutableFloatStateOf(0.10f) }
     var maskVersion by remember { mutableIntStateOf(0) }
     var canvasSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     var splitMode by remember { mutableStateOf(false) }
-    var splitFraction by remember { mutableStateOf(0.5f) }
+    var splitFraction by remember { mutableFloatStateOf(0.5f) }
     /** Range-mask controls: luminance band, or hue band. */
-    var rangeMin by remember { mutableStateOf(0f) }
-    var rangeMax by remember { mutableStateOf(0.45f) }
-    var rangeHue by remember { mutableStateOf(30f) }
-    var rangeTolerance by remember { mutableStateOf(40f) }
-    /** Canvas zoom: 1 = fit, up to 6x. Pinch to change, double-tap to reset. */
-    var zoom by remember { mutableStateOf(1f) }
-    var panX by remember { mutableStateOf(0f) }
-    var panY by remember { mutableStateOf(0f) }
+    var rangeMin by remember { mutableFloatStateOf(0f) }
+    var rangeMax by remember { mutableFloatStateOf(0.45f) }
+    var rangeHue by remember { mutableFloatStateOf(30f) }
+    var rangeTolerance by remember { mutableFloatStateOf(40f) }
+    /** Canvas zoom: 1 = fit, up to 6x. Kept as raw MutableFloatState so pinch/pan
+     *  reads happen in draw/graphicsLayer phases with zero EditorScreen recomposition. */
+    val zoomState = remember { mutableFloatStateOf(1f) }
+    val panXState = remember { mutableFloatStateOf(0f) }
+    val panYState = remember { mutableFloatStateOf(0f) }
     var selectedTextId by remember { mutableStateOf<Long?>(null) }
     var curvePresets by remember { mutableStateOf<List<com.zyon.flow.edit.CurvePreset>>(emptyList()) }
     var fonts by remember { mutableStateOf<List<com.zyon.flow.edit.FontEntry>>(emptyList()) }
@@ -201,7 +378,7 @@ fun EditorScreen(
     var showExport by remember { mutableStateOf(false) }
     /** True while taps on the canvas place a repair patch instead of drawing. */
     var spotMode by remember { mutableStateOf(false) }
-    var spotRadius by remember { mutableStateOf(0.045f) }
+    var spotRadius by remember { mutableFloatStateOf(0.045f) }
     /** Cubes referenced by CUBE layers, so the renderer can resolve them. */
     var layerLuts by remember { mutableStateOf<Map<String, com.zyon.flow.edit.Lut>>(emptyMap()) }
 
@@ -223,6 +400,132 @@ fun EditorScreen(
     var recipeNameInput by remember { mutableStateOf("") }
     val thumbs = remember { mutableStateMapOf<String, Bitmap>() }
     val effectThumbs = remember { mutableStateMapOf<String, Bitmap>() }
+
+    fun ensureProjectId(): Long =
+        savedProjectId ?: System.currentTimeMillis().also { savedProjectId = it }
+
+    fun ensureLayerMask(layerId: Long): Pair<String, MaskData>? {
+        val layer = state.layers.firstOrNull { it.id == layerId } ?: return null
+        val maskId = layer.maskId?.takeIf { it.isNotBlank() } ?: "l_${ensureProjectId()}_${layer.id}"
+        if (layer.maskId != maskId) {
+            state = Layers.update(state, layer.id) { it.copy(maskId = maskId) }
+        }
+        val existing = layerMasks[layer.id]
+        val maskData = existing ?: MaskData().also { fresh ->
+            layerMasks = layerMasks + (layer.id to fresh)
+        }
+        return maskId to maskData
+    }
+
+    fun persistLayerMask(maskId: String, maskData: MaskData) {
+        val snap = maskData.snapshot()
+        scope.launch(Dispatchers.IO) {
+            MaskStore.saveById(context, maskId, snap)
+        }
+    }
+
+    fun clearLayerMask(layerId: Long, showToast: Boolean = false) {
+        val layer = state.layers.firstOrNull { it.id == layerId }
+        val existingMaskId = layer?.maskId
+        layerMasks[layerId]?.clear()
+        if (layerId in layerMasks) {
+            layerMasks = layerMasks - layerId
+        }
+        if (layer != null && layer.maskId != null) {
+            state = Layers.update(state, layerId) { it.copy(maskId = null) }
+        }
+        maskVersion++
+        existingMaskId?.takeIf { it.isNotBlank() }?.let { mid ->
+            scope.launch(Dispatchers.IO) { MaskStore.deleteById(context, mid) }
+        }
+        if (showToast) {
+            toast = context.getString(R.string.v19_layer_mask_cleared)
+        }
+    }
+
+    fun removeLayerWithMask(layerId: Long) {
+        val removed = state.layers.firstOrNull { it.id == layerId }
+        state = Layers.remove(state, layerId)
+        if (layerId in layerMasks) {
+            layerMasks[layerId]?.clear()
+            layerMasks = layerMasks - layerId
+            maskVersion++
+        }
+        removed?.maskId?.takeIf { it.isNotBlank() }?.let { mid ->
+            scope.launch(Dispatchers.IO) { MaskStore.deleteById(context, mid) }
+        }
+    }
+
+    fun importDecodedRecipe(rawText: String): Boolean {
+        val decoded = RecipeShare.decodeFile(rawText)
+        if (decoded == null) {
+            toast = context.getString(R.string.v19_recipe_import_failed)
+            return false
+        }
+        val fresh = decoded.copy(id = System.currentTimeMillis())
+        val updated = recipes + fresh
+        recipes = updated
+        RecipeStore.save(context, updated)
+        toast = context.getString(R.string.v19_recipe_imported, fresh.name)
+        return true
+    }
+
+    fun copyRecipeCode(recipe: Recipe) {
+        val code = RecipeShare.encodeCompactCode(recipe)
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("Flow Recipe", code))
+        toast = context.getString(R.string.v19_recipe_code_copied)
+    }
+
+    val recipeFileImporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val raw = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                }.getOrNull()
+            }
+            if (raw != null && importDecodedRecipe(raw)) {
+                showImportRecipeDialog = false
+            } else if (raw == null) {
+                toast = context.getString(R.string.v19_recipe_import_failed)
+            }
+        }
+    }
+
+    val recipeFileExporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri: Uri? ->
+        val target = pendingExportRecipe
+        pendingExportRecipe = null
+        if (uri == null || target == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val json = RecipeShare.encodeFile(target)
+                    context.contentResolver.openOutputStream(uri)?.use { os ->
+                        os.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error("no stream")
+                }.isSuccess
+            }
+            toast = if (ok) {
+                context.getString(R.string.v19_recipe_exported, target.name)
+            } else {
+                context.getString(R.string.v19_recipe_export_failed)
+            }
+        }
+    }
+
+    fun launchRecipeFileExport(recipe: Recipe) {
+        pendingExportRecipe = recipe
+        val safeName = recipe.name
+            .trim()
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .ifBlank { "flow_recipe" }
+        recipeFileExporter.launch("$safeName.flowrecipe")
+    }
 
     val cubePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -322,40 +625,48 @@ fun EditorScreen(
                 canUndo = false
                 canRedo = false
                 mask.clear()
+                layerMasks = emptyMap()
                 maskVersion++
                 selectedTextId = null
                 splitMode = false
                 compareMode = false
                 brushing = false
+                brushErase = false
                 spotMode = false
+                loupeTouchPos = null
+                exifInfo = null
+                snapshots = emptyList()
+                // Drop cached crop references without manual .recycle() so in-flight
+                // render passes and Compose RenderThread never hit a recycled bitmap.
+                croppedPreview = null
                 rgbHist = null
+                renderGate.reset()
                 fastStage = null
                 fastSrc = null
-                zoom = 1f
-                panX = 0f
-                panY = 0f
+                lookStageAdj = Adjustments()
+                fastStageAdj = Adjustments()
+                renderedAdj = Adjustments()
+                zoomState.floatValue = 1f
+                panXState.floatValue = 0f
+                panYState.floatValue = 0f
                 thumbs.clear()
                 effectThumbs.clear()
-                previewSrc = ImageOps.load(context, local, PREVIEW_MAX)
+                val loadedPreview = ImageOps.load(context, local, previewMax)
+                val loadedFast = loadedPreview?.let { buildFastPreview(it) }
+                previewSrc = loadedPreview
+                fastSrc = loadedFast
                 exportSrc = ImageOps.load(context, local, EXPORT_MAX)
-                fastSrc = previewSrc?.let { p ->
-                    Bitmap.createScaledBitmap(
-                        p,
-                        (p.width / 2).coerceAtLeast(1),
-                        (p.height / 2).coerceAtLeast(1),
-                        true,
-                    )
-                }
             }
         }
     }
 
     LaunchedEffect(photoUri) {
+        renderGate.reset()
         fastStage = null
         fastSrc = null
-        zoom = 1f
-        panX = 0f
-        panY = 0f
+        zoomState.floatValue = 1f
+        panXState.floatValue = 0f
+        panYState.floatValue = 0f
         recipes = RecipeStore.load(context)
         fonts = withContext(Dispatchers.IO) { com.zyon.flow.edit.FontStore.list(context) }
         curvePresets = withContext(Dispatchers.IO) {
@@ -368,17 +679,87 @@ fun EditorScreen(
                 mask = savedMask
                 maskVersion++
             }
+            val loadedLayerMasks = withContext(Dispatchers.IO) {
+                val map = HashMap<Long, MaskData>()
+                state.layers.forEach { layer ->
+                    val mid = layer.maskId?.takeIf { it.isNotBlank() } ?: return@forEach
+                    MaskStore.loadById(context, mid)?.let { loaded ->
+                        if (!loaded.isEmpty) map[layer.id] = loaded
+                    }
+                }
+                map
+            }
+            if (loadedLayerMasks.isNotEmpty()) {
+                layerMasks = loadedLayerMasks
+                maskVersion++
+            }
         }
         val uri = photoUri ?: return@LaunchedEffect
-        previewSrc = ImageOps.load(context, uri, PREVIEW_MAX)
+        val loadedPreview = ImageOps.load(context, uri, previewMax)
+        val loadedFast = loadedPreview?.let { buildFastPreview(it) }
+        previewSrc = loadedPreview
+        fastSrc = loadedFast
         exportSrc = ImageOps.load(context, uri, EXPORT_MAX)
-        fastSrc = previewSrc?.let { p ->
-            Bitmap.createScaledBitmap(
-                p,
-                (p.width / 2).coerceAtLeast(1),
-                (p.height / 2).coerceAtLeast(1),
-                true,
-            )
+    }
+
+    // Load EXIF metadata once per photo URI on Dispatchers.IO.
+    LaunchedEffect(currentUri) {
+        val uri = currentUri
+        exifInfo = if (uri == null) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                ImageOps.readExif(context, uri)
+            }
+        }
+    }
+
+    // Load saved snapshots for the current project id.
+    LaunchedEffect(savedProjectId) {
+        val pid = savedProjectId
+        snapshots = if (pid == null) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.IO) {
+                SnapshotStore.list(context, pid.toString())
+            }
+        }
+    }
+
+    // Full-res crop / straighten preview: crops from exportSrc on Dispatchers.Default
+    // so cropped previews stay razor-sharp at full previewMax resolution.
+    // References are dropped for GC (never manually recycled) to avoid races with
+    // fastRequests, in-flight ImageOps.applyLook, and Compose RenderThread.
+    LaunchedEffect(exportSrc, previewSrc, state.transform, previewMax) {
+        val basePreview = previewSrc
+        val full = exportSrc
+        if (basePreview == null || full == null || state.transform.isIdentity) {
+            croppedPreview = null
+            return@LaunchedEffect
+        }
+        val transformSnapshot = state.transform
+        val nextFull = withContext(Dispatchers.Default) {
+            ImageOps.cropPreview(full, basePreview, transformSnapshot, previewMax)
+        }
+        val nextFast = buildFastPreview(nextFull)
+        croppedPreview = CroppedPreviewCache(transformSnapshot, nextFull, nextFast)
+    }
+
+    // Keep per-layer masks synchronized if Undo/Redo restores a layer carrying a maskId.
+    LaunchedEffect(state.layers) {
+        val missing = state.layers.filter { !it.maskId.isNullOrBlank() && it.id !in layerMasks }
+        if (missing.isEmpty()) return@LaunchedEffect
+        val loaded = withContext(Dispatchers.IO) {
+            val map = HashMap<Long, MaskData>(missing.size)
+            missing.forEach { layer ->
+                val mid = layer.maskId ?: return@forEach
+                MaskStore.loadById(context, mid)?.takeIf { !it.isEmpty }?.let { map[layer.id] = it }
+            }
+            map
+        }
+        if (loaded.isNotEmpty()) {
+            layerMasks = layerMasks + loaded
+            maskVersion++
         }
     }
 
@@ -413,21 +794,38 @@ fun EditorScreen(
         }
     }
 
-    val fastRequests = remember { Channel<EditState>(Channel.CONFLATED) }
+    val fastRequests = remember { Channel<FastRenderRequest>(Channel.CONFLATED) }
     LaunchedEffect(previewSrc, activeLut, layerLuts) {
         val resolver: (String?, Boolean) -> android.graphics.Typeface? = { name, bold ->
             com.zyon.flow.edit.FontStore.typeface(context, name, bold)
         }
-        for (requested in fastRequests) {
-            val fast = fastSrc ?: continue
+        for (req in fastRequests) {
+            if (!renderGate.isFastEligible(req.gen)) continue
+            val requested = req.state
+            val activeCrop = croppedPreview?.takeIf { !requested.transform.isIdentity && it.transform == requested.transform }
+            val fast = activeCrop?.fast ?: fastSrc ?: continue
             val lut = requested.customLut ?: activeLut
             val m = mask
+            val lm = activeLayerMasksFor(requested, layerMasks)
+            val skipGeo = activeCrop != null
             val out = withContext(Dispatchers.Default) {
                 runCatching {
-                    ImageOps.render(fast, requested, lut, m, resolver, withFinish = false, lutResolver = { key -> layerLuts[key] })
+                    ImageOps.applyLook(
+                        src = fast,
+                        state = requested,
+                        lut = lut,
+                        mask = m,
+                        customTypeface = resolver,
+                        lutResolver = { key -> layerLuts[key] },
+                        layerMasks = lm,
+                        skipGeometry = skipGeo,
+                    )
                 }.getOrNull()
             }
-            if (out != null) fastStage = out
+            if (out != null && renderGate.shouldApplyFast(req.gen)) {
+                fastStage = out
+                fastStageAdj = requested.adjustments
+            }
         }
     }
 
@@ -439,12 +837,14 @@ fun EditorScreen(
 
     // Expensive pass: runs with the exact cube and effect intensities so combining a
     // cube with an effect (or adjustments / crop / stacked cubes) always matches the
-    // final export pixel-for-pixel. While dragging, fastRequests updates at half-res
+    // final export pixel-for-pixel. While dragging, fastRequests updates at lower res
     // in real time and the full-resolution frame lands as soon as the finger stops.
     LaunchedEffect(
         previewSrc,
+        croppedPreview,
         activeLut,
         layerLuts,
+        layerMasks,
         state.lutKey,
         state.lutIntensity,
         state.customLut,
@@ -452,8 +852,15 @@ fun EditorScreen(
         state.effectIntensity,
         state.effectParam,
         state.presetId,
-        // Vignette, grain and border run in applyFinish so dragging them stays instant.
-        state.adjustments.copy(vignette = 0f, grain = 0f),
+        // Vignette, analog grain and border run in applyFinish so dragging them stays instant.
+        state.adjustments.copy(
+            vignette = 0f,
+            grain = 0f,
+            grainSize = 0.5f,
+            grainRoughness = 0.5f,
+            grainColor = 0f,
+            grainShadows = 0.5f,
+        ),
         state.transform,
         state.splitShadow,
         state.splitHighlight,
@@ -466,24 +873,63 @@ fun EditorScreen(
         expensiveLayers,
         state.hsl,
     ) {
-        val src = previewSrc ?: return@LaunchedEffect
-        val lut = state.customLut ?: activeLut
+        val basePreview = previewSrc ?: return@LaunchedEffect
         val snapshot = state
+        val activeCrop = croppedPreview?.takeIf { !snapshot.transform.isIdentity && it.transform == snapshot.transform }
+        val src = activeCrop?.full ?: basePreview
+        val skipGeo = activeCrop != null
+        val lut = snapshot.customLut ?: activeLut
         val m = mask
+        val lm = activeLayerMasksFor(snapshot, layerMasks)
         val resolver: (String?, Boolean) -> android.graphics.Typeface? = { name, bold ->
             com.zyon.flow.edit.FontStore.typeface(context, name, bold)
         }
+        val gen = renderGate.nextGeneration()
 
-        fastRequests.trySend(snapshot)
+        if (snapshot.isPristine) {
+            val full = withContext(Dispatchers.Default) {
+                ImageOps.applyLook(
+                    src = src,
+                    state = snapshot,
+                    lut = lut,
+                    mask = m,
+                    customTypeface = resolver,
+                    lutResolver = { key -> layerLuts[key] },
+                    layerMasks = lm,
+                    skipGeometry = skipGeo,
+                )
+            }
+            if (renderGate.markFullSettled(gen)) {
+                lookStage = full
+                lookStageAdj = snapshot.adjustments
+                fastStage = null
+            }
+            return@LaunchedEffect
+        }
+
+        fastRequests.trySend(FastRenderRequest(gen, snapshot))
 
         delay(200)
-        lookStage = withContext(Dispatchers.Default) {
-            ImageOps.render(src, snapshot, lut, m, resolver, withFinish = false, lutResolver = { key -> layerLuts[key] })
+        val full = withContext(Dispatchers.Default) {
+            ImageOps.applyLook(
+                src = src,
+                state = snapshot,
+                lut = lut,
+                mask = m,
+                customTypeface = resolver,
+                lutResolver = { key -> layerLuts[key] },
+                layerMasks = lm,
+                skipGeometry = skipGeo,
+            )
         }
-        fastStage = null
+        if (renderGate.markFullSettled(gen)) {
+            lookStage = full
+            lookStageAdj = snapshot.adjustments
+            fastStage = null
+        }
     }
 
-    // Cheap tail (vignette, grain, overlays, border), driven by a conflated channel
+    // Cheap tail (vignette, grain, overlays, border/EXIF frame), driven by a conflated channel
     // so dragging those controls never cancels in-flight renders.
     val finishRequests = remember { Channel<Unit>(Channel.CONFLATED) }
     LaunchedEffect(Unit) {
@@ -491,12 +937,30 @@ fun EditorScreen(
             com.zyon.flow.edit.FontStore.typeface(context, name, bold)
         }
         for (tick in finishRequests) {
+            val usedFast = fastStage != null
             val look = fastStage ?: lookStage ?: continue
+            val baseLookAdj = if (usedFast) fastStageAdj else lookStageAdj
             val snapshot = state
+            val currentExif = exifInfo
+            val currentLayerMasks = activeLayerMasksFor(snapshot, layerMasks)
             val result = withContext(Dispatchers.Default) {
-                ImageOps.applyFinish(look, snapshot, customTypeface = resolver)
+                ImageOps.applyFinish(
+                    src = look,
+                    state = snapshot,
+                    customTypeface = resolver,
+                    exifInfo = currentExif,
+                    layerMasks = currentLayerMasks,
+                )
             }
             rendered = result
+            renderedAdj = baseLookAdj.copy(
+                vignette = snapshot.adjustments.vignette,
+                grain = snapshot.adjustments.grain,
+                grainSize = snapshot.adjustments.grainSize,
+                grainRoughness = snapshot.adjustments.grainRoughness,
+                grainColor = snapshot.adjustments.grainColor,
+                grainShadows = snapshot.adjustments.grainShadows,
+            )
         }
     }
 
@@ -505,9 +969,16 @@ fun EditorScreen(
         fastStage,
         state.adjustments.vignette,
         state.adjustments.grain,
+        state.adjustments.grainSize,
+        state.adjustments.grainRoughness,
+        state.adjustments.grainColor,
+        state.adjustments.grainShadows,
         state.overlays,
         state.layers,
         state.border,
+        exifInfo,
+        layerMasks,
+        maskVersion,
     ) {
         finishRequests.trySend(Unit)
     }
@@ -521,13 +992,13 @@ fun EditorScreen(
             val map = HashMap<Long, Bitmap>()
             snapshot.forEach { layer ->
                 runCatching {
-                    com.zyon.flow.edit.LayerThumbs.render(layer, photo, 120)
+                    com.zyon.flow.edit.LayerThumbs.render(layer, photo, 192)
                 }.getOrNull()?.let { map[layer.id] = it }
             }
             map
         }
         val base = withContext(Dispatchers.Default) {
-            runCatching { com.zyon.flow.edit.LayerThumbs.photo(photo, 120) }.getOrNull()
+            runCatching { com.zyon.flow.edit.LayerThumbs.photo(photo, 192) }.getOrNull()
         }
         // Deliberately not recycled: Compose may still be drawing the previous
         // set for a frame, and recycling it crashes the canvas.
@@ -550,28 +1021,33 @@ fun EditorScreen(
         if (loaded.isNotEmpty()) layerLuts = layerLuts + loaded
     }
 
-    // Rebuild the mask whenever a gradient shape or its geometry changes.
-    LaunchedEffect(
-        state.maskShape,
-        state.maskGeometry,
-        state.maskAdditive,
-        rangeMin,
-        rangeMax,
-        rangeHue,
-        rangeTolerance,
-        previewSrc,
-    ) {
+    // Rebuild the active mask (selected layer mask or base mask) whenever a
+    // gradient/range shape control is explicitly adjusted.
+    LaunchedEffect(shapeApplyVersion, previewSrc) {
+        if (shapeApplyVersion == 0) return@LaunchedEffect
         if (state.maskShape == MaskShape.BRUSH) return@LaunchedEffect
         val src = previewSrc ?: return@LaunchedEffect
+        val selId = state.selectedLayerId
+        val targetEntry = if (selId != null) ensureLayerMask(selId) else null
+        val targetMask = targetEntry?.second ?: mask
+        val shape = state.maskShape
+        val geom = state.maskGeometry
+        val add = state.maskAdditive
+        val lo = rangeMin
+        val hi = rangeMax
+        val hue = rangeHue
+        val tol = rangeTolerance
         withContext(Dispatchers.Default) {
-            val add = state.maskAdditive
-            when (state.maskShape) {
-                MaskShape.LINEAR -> MaskShapes.fillLinear(mask, state.maskGeometry, add)
-                MaskShape.RADIAL -> MaskShapes.fillRadial(mask, state.maskGeometry, add)
-                MaskShape.LUMA -> MaskShapes.fillLumaRange(mask, src, rangeMin, rangeMax)
-                MaskShape.COLOUR -> MaskShapes.fillColourRange(mask, src, rangeHue, rangeTolerance)
+            when (shape) {
+                MaskShape.LINEAR -> MaskShapes.fillLinear(targetMask, geom, add)
+                MaskShape.RADIAL -> MaskShapes.fillRadial(targetMask, geom, add)
+                MaskShape.LUMA -> MaskShapes.fillLumaRange(targetMask, src, lo, hi)
+                MaskShape.COLOUR -> MaskShapes.fillColourRange(targetMask, src, hue, tol)
                 else -> {}
             }
+        }
+        if (targetEntry != null) {
+            persistLayerMask(targetEntry.first, targetEntry.second)
         }
         maskVersion++
     }
@@ -675,6 +1151,9 @@ fun EditorScreen(
         val snapshot = state
         val baseLut = snapshot.customLut ?: activeLut
         val maskCopy = if (snapshot.useMask && mask.hasContent()) mask.snapshot() else null
+        val layerMasksCopy = activeLayerMasksFor(snapshot, layerMasks).mapValues { it.value.snapshot() }
+        val currentExif = exifInfo
+        val sourceUri = currentUri
         scope.launch {
             renderStage = RenderStage.RENDERING
             renderProgress = 0.45f
@@ -687,20 +1166,35 @@ fun EditorScreen(
                     lutResolver = { key ->
                         layerLuts[key] ?: runCatching { LutPack.load(context, key) }.getOrNull()
                     },
+                    exifInfo = currentExif,
+                    layerMasks = layerMasksCopy,
                 )
             }
             renderStage = RenderStage.WRITING
             renderProgress = 0.82f
             val savedUri = try {
-                ImageOps.exportUri(context, out, exportSettings)
+                ImageOps.exportUri(
+                    context = context,
+                    bitmap = out,
+                    settings = exportSettings,
+                    sourceUri = sourceUri,
+                    stripExif = exportSettings.stripExif,
+                )
             } finally {
                 if (out !== src) out.recycle()
             }
             renderProgress = 1f
-            currentUri?.let { uri ->
+            sourceUri?.let { uri ->
                 val id = savedProjectId ?: System.currentTimeMillis().also { savedProjectId = it }
                 ProjectStore.upsert(context, Project.from(uri, snapshot, id))
                 MaskStore.save(context, id, mask)
+                withContext(Dispatchers.IO) {
+                    snapshot.layers.forEach { layer ->
+                        val mid = layer.maskId?.takeIf { it.isNotBlank() } ?: return@forEach
+                        val lm = layerMasksCopy[layer.id] ?: return@forEach
+                        MaskStore.saveById(context, mid, lm)
+                    }
+                }
             }
             saving = false
             renderProgress = null
@@ -764,201 +1258,275 @@ fun EditorScreen(
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(FlowBlack)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-    ) {
-        // ---- top bar ----
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .glassControl(shape = CircleShape, tint = GlassTint.CONTROL)
-                    .clickable { onBack() },
-                contentAlignment = Alignment.Center,
-            ) {
-                CloseGlyph(tint = FlowText)
-            }
-
-            Spacer(Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(18.dp)
-                    .background(FlowLine),
-            )
-            Spacer(Modifier.width(8.dp))
-
-            // undo / redo
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .glassControl(shape = CircleShape, tint = GlassTint.CONTROL)
-                    .clickable(enabled = canUndo) {
-                        val prev = history.undo() ?: return@clickable
-                        replayingHistory = true
-                        state = prev
-                        canUndo = history.canUndo
-                        canRedo = history.canRedo
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "↶",
-                    color = if (canUndo) FlowText else FlowTextDim.copy(alpha = 0.3f),
-                    fontSize = 15.sp,
-                )
-            }
-            Spacer(Modifier.width(5.dp))
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .glassControl(shape = CircleShape, tint = GlassTint.CONTROL)
-                    .clickable(enabled = canRedo) {
-                        val next = history.redo() ?: return@clickable
-                        replayingHistory = true
-                        state = next
-                        canUndo = history.canUndo
-                        canRedo = history.canRedo
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "↷",
-                    color = if (canRedo) FlowText else FlowTextDim.copy(alpha = 0.3f),
-                    fontSize = 15.sp,
-                )
-            }
-            Spacer(Modifier.width(5.dp))
-
-            // revert every edit, keeping the imported photo
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .glassControl(shape = CircleShape, tint = GlassTint.CONTROL)
-                    .clickable(enabled = !state.isPristine) {
-                        state = EditState()
-                        mask.clear()
-                        maskVersion++
-                        selectedTextId = null
-                        splitMode = false
-                        compareMode = false
-                        toast = null
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "↺",
-                    color = if (state.isPristine) FlowTextDim.copy(alpha = 0.35f) else FlowText,
-                    fontSize = 17.sp,
-                )
-            }
-
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = stringResource(R.string.save),
-                color = if (exportSrc != null && !saving) FlowText else FlowTextDim,
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier
-                    .glassControl(shape = RoundedCornerShape(10.dp))
-                    .clickable(enabled = exportSrc != null && !saving) { showExport = true }
-                    .padding(horizontal = 13.dp, vertical = 8.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = stringResource(R.string.publish),
-                color = if (exportSrc != null && !saving) FlowCream else FlowTextDim,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .glassControl(shape = RoundedCornerShape(10.dp), tint = GlassTint.ACTIVE)
-                    .clickable(enabled = exportSrc != null && !saving) { commitShare() }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            )
-        }
-
-        // ---- canvas ----
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.Center,
-        ) {
-            val shown = if (holdingOriginal || compareMode) previewSrc else rendered
-            if (shown == null) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.no_photo),
-                        color = FlowTextDim,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(FlowCream)
-                            .clickable {
-                                picker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
+    if (showSnapshotsSheet) {
+        SnapshotsSheetDialog(
+            snapshots = snapshots,
+            defaultName = stringResource(R.string.v19_snapshot_default_name, snapshots.size + 1),
+            onSave = { name ->
+                val pid = ensureProjectId().toString()
+                val snapshotState = state
+                scope.launch {
+                    val saved = withContext(Dispatchers.IO) {
+                        SnapshotStore.save(context, pid, name, snapshotState)
+                    }
+                    snapshots = withContext(Dispatchers.IO) {
+                        SnapshotStore.list(context, pid)
+                    }
+                    toast = context.getString(R.string.v19_snapshot_saved, saved.name)
+                }
+            },
+            onRestore = { snap ->
+                // Restore through normal state assignment so EditHistory records it (undoable).
+                state = snap.state
+                showSnapshotsSheet = false
+                toast = context.getString(R.string.v19_snapshot_restored, snap.name)
+                val restoredMaskIds = snap.state.layers
+                    .mapNotNull { layer -> layer.maskId?.takeIf { it.isNotBlank() }?.let { layer.id to it } }
+                    .toMap()
+                // Prune any stale layer masks not referenced by the restored snapshot.
+                layerMasks = layerMasks.filterKeys { it in restoredMaskIds }
+                maskVersion++
+                if (restoredMaskIds.isNotEmpty()) {
+                    scope.launch {
+                        val loaded = withContext(Dispatchers.IO) {
+                            val map = HashMap<Long, MaskData>(restoredMaskIds.size)
+                            restoredMaskIds.forEach { (layerId, mid) ->
+                                MaskStore.loadById(context, mid)?.takeIf { !it.isEmpty }?.let { map[layerId] = it }
                             }
-                            .padding(horizontal = 22.dp, vertical = 12.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.home_import),
-                            color = FlowBlack,
-                            style = MaterialTheme.typography.labelMedium,
-                            letterSpacing = 1.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                            map
+                        }
+                        layerMasks = loaded
+                        maskVersion++
                     }
                 }
-            } else {
+            },
+            onRename = { snap, newName ->
+                val pid = savedProjectId?.toString() ?: return@SnapshotsSheetDialog
+                scope.launch {
+                    val updated = withContext(Dispatchers.IO) {
+                        SnapshotStore.rename(context, pid, snap.id, newName)
+                    }
+                    snapshots = updated
+                    toast = context.getString(R.string.v19_snapshot_renamed, newName.trim())
+                }
+            },
+            onDelete = { snap ->
+                val pid = savedProjectId?.toString() ?: return@SnapshotsSheetDialog
+                scope.launch {
+                    val updated = withContext(Dispatchers.IO) {
+                        SnapshotStore.delete(context, pid, snap.id)
+                    }
+                    snapshots = updated
+                    toast = context.getString(R.string.v19_snapshot_deleted)
+                }
+            },
+            onDismiss = { showSnapshotsSheet = false },
+            backdrop = rendered,
+        )
+    }
+
+    if (showLutCompare && previewSrc != null && allEntries.isNotEmpty()) {
+        val editingCubeLayer = Layers.selected(state)?.takeIf { it.content == LayerContent.CUBE }
+        val activeCompareKey = if (editingCubeLayer != null) editingCubeLayer.lutKey else state.lutKey
+        val comparePool = if (visibleCubes.size >= 4) visibleCubes else allEntries
+        LutCompareSheet(
+            basePreview = previewSrc!!,
+            cubes = comparePool,
+            activeCubeKey = activeCompareKey,
+            favouriteKeys = favoriteCubes,
+            onSelect = { entry ->
+                val label = CubeCatalog.fullLabel(entry)
+                if (editingCubeLayer != null) {
+                    state = Layers.update(state, editingCubeLayer.id) {
+                        it.copy(lutKey = entry.key, lutName = label)
+                    }
+                } else {
+                    state = state.copy(
+                        lutKey = entry.key,
+                        presetId = "original",
+                        customLut = null,
+                        customLutName = null,
+                    )
+                }
+                showLutCompare = false
+                toast = label
+            },
+            onDismiss = { showLutCompare = false },
+        )
+    }
+
+    if (showImportRecipeDialog) {
+        ImportRecipeDialog(
+            onPickFile = {
+                recipeFileImporter.launch(arrayOf("application/json", "text/plain", "*/*"))
+            },
+            onImportCode = { raw ->
+                if (importDecodedRecipe(raw)) {
+                    showImportRecipeDialog = false
+                }
+            },
+            onDismiss = { showImportRecipeDialog = false },
+            backdrop = rendered,
+        )
+    }
+
+    shareRecipeTarget?.let { recipe ->
+        ShareRecipeDialog(
+            recipe = recipe,
+            onExportFile = {
+                shareRecipeTarget = null
+                launchRecipeFileExport(recipe)
+            },
+            onCopyCode = {
+                shareRecipeTarget = null
+                copyRecipeCode(recipe)
+            },
+            onShowQr = {
+                shareRecipeTarget = null
+                qrRecipeTarget = recipe
+            },
+            onDismiss = { shareRecipeTarget = null },
+            backdrop = rendered,
+        )
+    }
+
+    qrRecipeTarget?.let { recipe ->
+        RecipeQrDialog(
+            recipe = recipe,
+            onExportFile = {
+                qrRecipeTarget = null
+                launchRecipeFileExport(recipe)
+            },
+            onCopyCode = {
+                copyRecipeCode(recipe)
+            },
+            onDismiss = { qrRecipeTarget = null },
+            backdrop = rendered,
+        )
+    }
+
+    var lastToast by remember { mutableStateOf("") }
+    LaunchedEffect(toast) {
+        if (toast != null) lastToast = toast!!
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LiquidGlassScope(
+            modifier = Modifier.fillMaxSize(),
+            appearance = FlowLiquidGlassDefaults.EditorChromeAppearance,
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                DarkroomAmbientBackdrop(intensity = 0.85f)
+
+                val topLeftGlassGroup = rememberLiquidGlassGroup(mergeRadius = 10.dp)
+                val topRightGlassGroup = rememberLiquidGlassGroup(mergeRadius = 10.dp)
+                val bottomGlassGroup = rememberLiquidGlassGroup(mergeRadius = 14.dp)
+
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    // ---- full-bleed photo canvas (extends behind floating top glass chrome,
+                    //      and full-bleed behind floating bottom dock when tool tray collapses) ----
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val shown = if (holdingOriginal || compareMode) previewSrc else rendered
+                        if (shown == null) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .statusBarsPadding()
+                                    .navigationBarsPadding(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.no_photo),
+                                    color = FlowTextDim,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Spacer(Modifier.height(18.dp))
+                                LiquidGlassPill(
+                                    onClick = {
+                                        picker.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                        )
+                                    },
+                                    active = true,
+                                    height = 46.dp,
+                                    tint = FlowLiquidGlassDefaults.PrimaryActionTint,
+                                    appearance = FlowLiquidGlassDefaults.EditorChromeAppearance,
+                                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.home_import),
+                                        color = FlowCream,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        letterSpacing = 1.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        } else {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .onSizeChanged { canvasSize = it },
                 ) {
                     // Base layer: the edited frame, zoomable by pinch.
+                    // Lambda graphicsLayer + cached ImageBitmap: zero recompositions during pinch/pan.
+                    // On Android 13+, AGSL GPU RenderEffect applies instant live adjustment deltas
+                    // at 60-120fps until the settled CPU render lands and resets delta to zero.
+                    val shownBitmap = remember(shown) { shown.asImageBitmap() }
+                    val gpuDelta = if (GpuPreviewShader.isSupported &&
+                        !holdingOriginal &&
+                        !compareMode &&
+                        state.selectedLayerId == null &&
+                        !(state.useMask && state.maskTarget != com.zyon.flow.edit.MaskTarget.EFFECT && mask.hasContent())
+                    ) {
+                        GpuPreviewParams.delta(state.adjustments, renderedAdj)
+                    } else {
+                        null
+                    }
                     Box(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clipToBounds(),
                         contentAlignment = Alignment.Center,
                     ) {
                         Image(
-                            bitmap = shown.asImageBitmap(),
+                            bitmap = shownBitmap,
                             contentDescription = "Edited photo",
                             contentScale = ContentScale.Fit,
+                            filterQuality = FilterQuality.High,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer(
-                                    scaleX = zoom,
-                                    scaleY = zoom,
-                                    translationX = panX,
-                                    translationY = panY,
-                                ),
+                                .graphicsLayer {
+                                    val z = zoomState.floatValue
+                                    scaleX = z
+                                    scaleY = z
+                                    translationX = panXState.floatValue
+                                    translationY = panYState.floatValue
+                                    renderEffect = if (gpuDelta != null && gpuDelta.hasDelta && size.width > 1f && size.height > 1f) {
+                                        GpuPreviewShader.createRenderEffect(gpuDelta, size.width, size.height)
+                                    } else {
+                                        null
+                                    }
+                                },
                         )
                     }
 
                     // Split compare: the original clipped to the left of the handle.
                     if (splitMode && previewSrc != null) {
+                        val splitBitmap = remember(previewSrc) { previewSrc!!.asImageBitmap() }
                         Image(
-                            bitmap = previewSrc!!.asImageBitmap(),
+                            bitmap = splitBitmap,
                             contentDescription = null,
                             contentScale = ContentScale.Fit,
+                            filterQuality = FilterQuality.High,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .drawWithContent {
@@ -987,13 +1555,19 @@ fun EditorScreen(
                         )
                     }
 
-                    // Brush overlay
-                    if (brushing && mask.hasContent()) {
-                        val ov = remember(maskVersion) { maskOverlayBitmap(mask) }
+                    // Brush overlay (shows selected layer's mask when editing a layer mask, else base mask).
+                    val activeBrushMask = state.selectedLayerId?.let { selId ->
+                        activeLayerMasksFor(state, layerMasks)[selId]
+                    } ?: if (state.selectedLayerId == null) mask else null
+                    if (brushing && activeBrushMask != null && activeBrushMask.hasContent()) {
+                        val ovBitmap = remember(maskVersion, state.selectedLayerId) {
+                            maskOverlayBitmap(activeBrushMask).asImageBitmap()
+                        }
                         Image(
-                            bitmap = ov.asImageBitmap(),
+                            bitmap = ovBitmap,
                             contentDescription = null,
                             contentScale = ContentScale.Fit,
+                            filterQuality = FilterQuality.Medium,
                             alpha = 0.55f,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -1009,18 +1583,16 @@ fun EditorScreen(
                             selectedLayerId = state.selectedLayerId,
                             canvasSize = canvasSize,
                             bitmap = activeFrame,
-                            zoom = zoom,
-                            panX = panX,
-                            panY = panY,
+                            zoomState = zoomState,
+                            panXState = panXState,
+                            panYState = panYState,
                         )
                     }
 
                     val latestState by rememberUpdatedState(state)
                     val latestFrame by rememberUpdatedState(activeFrame)
-                    val latestZoom by rememberUpdatedState(zoom)
-                    val latestPanX by rememberUpdatedState(panX)
-                    val latestPanY by rememberUpdatedState(panY)
                     val latestBrushRadius by rememberUpdatedState(brushRadius)
+                    val latestBrushErase by rememberUpdatedState(brushErase)
                     val latestSpotRadius by rememberUpdatedState(spotRadius)
                     var draggingCanvasTool by remember { mutableStateOf(false) }
 
@@ -1049,15 +1621,15 @@ fun EditorScreen(
                                 detectTransformGestures(
                                     onGesture = { _, pan, gestureZoom, _ ->
                                         if (splitMode || brushing || draggingCanvasTool) return@detectTransformGestures
-                                        val next = (zoom * gestureZoom).coerceIn(1f, 6f)
+                                        val next = (zoomState.floatValue * gestureZoom).coerceIn(1f, 6f)
                                         if (next <= 1.02f) {
-                                            zoom = 1f
-                                            panX = 0f
-                                            panY = 0f
+                                            zoomState.floatValue = 1f
+                                            panXState.floatValue = 0f
+                                            panYState.floatValue = 0f
                                         } else {
-                                            zoom = next
-                                            panX += pan.x
-                                            panY += pan.y
+                                            zoomState.floatValue = next
+                                            panXState.floatValue += pan.x
+                                            panYState.floatValue += pan.y
                                         }
                                     },
                                 )
@@ -1089,41 +1661,59 @@ fun EditorScreen(
 
                                     brushing -> {
                                         var last: Offset? = null
+                                        var activeLayerTarget: Pair<String, MaskData>? = null
                                         try {
                                             detectDragGestures(
                                                 onDragStart = { off ->
                                                     draggingCanvasTool = true
-                                                    val n = deviceToImage(off, canvasSize, latestFrame, latestZoom, latestPanX, latestPanY)
+                                                    loupeTouchPos = off
+                                                    val selId = latestState.selectedLayerId
+                                                    activeLayerTarget = if (selId != null) ensureLayerMask(selId) else null
+                                                    val targetMask = activeLayerTarget?.second ?: mask
+                                                    val n = deviceToImage(off, canvasSize, latestFrame, zoomState.floatValue, panXState.floatValue, panYState.floatValue)
                                                     if (n != null) {
-                                                        mask.paint(n.x, n.y, latestBrushRadius)
+                                                        targetMask.paint(n.x, n.y, latestBrushRadius, erase = latestBrushErase)
                                                         maskVersion++
                                                         last = off
                                                     }
                                                 },
                                                 onDrag = { change, _ ->
                                                     change.consume()
-                                                    val n = deviceToImage(change.position, canvasSize, latestFrame, latestZoom, latestPanX, latestPanY)
-                                                    val prev = last?.let { deviceToImage(it, canvasSize, latestFrame, latestZoom, latestPanX, latestPanY) }
+                                                    loupeTouchPos = change.position
+                                                    val targetMask = activeLayerTarget?.second ?: mask
+                                                    val n = deviceToImage(change.position, canvasSize, latestFrame, zoomState.floatValue, panXState.floatValue, panYState.floatValue)
+                                                    val prev = last?.let { deviceToImage(it, canvasSize, latestFrame, zoomState.floatValue, panXState.floatValue, panYState.floatValue) }
                                                     if (n != null) {
                                                         if (prev != null) {
-                                                            mask.stroke(prev.x, prev.y, n.x, n.y, latestBrushRadius)
+                                                            targetMask.stroke(prev.x, prev.y, n.x, n.y, latestBrushRadius, erase = latestBrushErase)
                                                         } else {
-                                                            mask.paint(n.x, n.y, latestBrushRadius)
+                                                            targetMask.paint(n.x, n.y, latestBrushRadius, erase = latestBrushErase)
                                                         }
                                                         maskVersion++
                                                         last = change.position
                                                     }
                                                 },
                                                 onDragEnd = {
+                                                    activeLayerTarget?.let { (mid, mData) ->
+                                                        persistLayerMask(mid, mData)
+                                                    }
+                                                    activeLayerTarget = null
                                                     last = null
+                                                    loupeTouchPos = null
                                                     draggingCanvasTool = false
                                                 },
                                                 onDragCancel = {
+                                                    activeLayerTarget?.let { (mid, mData) ->
+                                                        persistLayerMask(mid, mData)
+                                                    }
+                                                    activeLayerTarget = null
                                                     last = null
+                                                    loupeTouchPos = null
                                                     draggingCanvasTool = false
                                                 },
                                             )
                                         } finally {
+                                            loupeTouchPos = null
                                             draggingCanvasTool = false
                                         }
                                     }
@@ -1132,7 +1722,7 @@ fun EditorScreen(
                                         // Drag text / stickers (both base overlays AND TEXT/STICKER layers) directly on the frame.
                                         awaitEachGesture {
                                             val down = awaitFirstDown(requireUnconsumed = false)
-                                            val n = deviceToImage(down.position, canvasSize, latestFrame, latestZoom, latestPanX, latestPanY)
+                                            val n = deviceToImage(down.position, canvasSize, latestFrame, zoomState.floatValue, panXState.floatValue, panYState.floatValue)
                                                 ?: return@awaitEachGesture
                                             val st = latestState
                                             val hit = hitTestAllOverlays(st.overlays, st.layers, st.selectedLayerId, n.x, n.y)
@@ -1165,7 +1755,7 @@ fun EditorScreen(
                                                 }
                                                 drag(down.id) { change ->
                                                     change.consume()
-                                                    val pos = deviceToImage(change.position, canvasSize, latestFrame, latestZoom, latestPanX, latestPanY)
+                                                    val pos = deviceToImage(change.position, canvasSize, latestFrame, zoomState.floatValue, panXState.floatValue, panYState.floatValue)
                                                         ?: return@drag
                                                     val cur = latestState
                                                     when (hit) {
@@ -1208,13 +1798,28 @@ fun EditorScreen(
                                     }
 
                                     spotMode -> {
-                                        // Tapping places a repair patch at that
-                                        // point. Coordinates map through ContentScale.Fit
-                                        // so letterboxed photos land accurately.
-                                        detectTapGestures(
-                                            onTap = { offset ->
-                                                val n = deviceToImage(offset, canvasSize, latestFrame, latestZoom, latestPanX, latestPanY)
-                                                    ?: return@detectTapGestures
+                                        // Press/drag to aim with the magnifying loupe; lifting the finger
+                                        // places the repair patch accurately through ContentScale.Fit.
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            down.consume()
+                                            draggingCanvasTool = true
+                                            var lastPos = down.position
+                                            loupeTouchPos = lastPos
+                                            var completed = false
+                                            try {
+                                                completed = drag(down.id) { change ->
+                                                    change.consume()
+                                                    lastPos = change.position
+                                                    loupeTouchPos = change.position
+                                                }
+                                            } finally {
+                                                loupeTouchPos = null
+                                                draggingCanvasTool = false
+                                            }
+                                            if (completed) {
+                                                val n = deviceToImage(lastPos, canvasSize, latestFrame, zoomState.floatValue, panXState.floatValue, panYState.floatValue)
+                                                    ?: return@awaitEachGesture
                                                 val st = latestState
                                                 state = st.copy(
                                                     spots = st.spots + com.zyon.flow.edit.SpotRemoval.newSpot(
@@ -1223,8 +1828,8 @@ fun EditorScreen(
                                                         radius = latestSpotRadius,
                                                     ),
                                                 )
-                                            },
-                                        )
+                                            }
+                                        }
                                     }
 
                                     else -> {
@@ -1241,12 +1846,12 @@ fun EditorScreen(
                                                 holdingOriginal = true
                                             },
                                             onDoubleTap = {
-                                                if (zoom > 1.05f) {
-                                                    zoom = 1f
-                                                    panX = 0f
-                                                    panY = 0f
+                                                if (zoomState.floatValue > 1.05f) {
+                                                    zoomState.floatValue = 1f
+                                                    panXState.floatValue = 0f
+                                                    panYState.floatValue = 0f
                                                 } else {
-                                                    zoom = 2.5f
+                                                    zoomState.floatValue = 2.5f
                                                 }
                                             },
                                             onTap = {
@@ -1257,182 +1862,422 @@ fun EditorScreen(
                                 }
                             },
                     )
-                }
-            }
-            // Zoom control. Pinch works too, but a visible target is the only
-            // way most people will find it.
-            if (previewSrc != null) {
-                val zoomed = zoom > 1.02f
-                val zoomLabel = when {
-                    !zoomed -> "1x"
-                    kotlin.math.abs(zoom - kotlin.math.round(zoom)) < 0.05f -> "${kotlin.math.round(zoom).toInt()}x"
-                    else -> String.format(java.util.Locale.US, "%.1fx", zoom)
-                }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 10.dp, end = 12.dp)
-                        .glassControl(
-                            shape = RoundedCornerShape(10.dp),
-                            tint = if (zoomed) GlassTint.ACTIVE else GlassTint.CONTROL,
+
+                    // Magnifying loupe overlay while painting a mask or aiming spot removal.
+                    val loupePos = loupeTouchPos
+                    if ((brushing || spotMode) && loupePos != null && activeFrame != null) {
+                        val loupeImage = remember(activeFrame) { activeFrame.asImageBitmap() }
+                        val imageRect = computeImageRect(
+                            canvasSize = canvasSize,
+                            bitmap = activeFrame,
+                            zoom = zoomState.floatValue,
+                            panX = panXState.floatValue,
+                            panY = panYState.floatValue,
                         )
-                        .clickable {
-                            zoom = when {
-                                zoom < 1.4f -> 2.5f
-                                zoom < 2.9f -> 4f
-                                else -> 1f
-                            }
-                            if (zoom <= 1.02f) {
-                                panX = 0f
-                                panY = 0f
-                            }
-                        }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                ) {
-                    Text(
-                        text = zoomLabel,
-                        color = FlowCream,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 10.sp,
-                        letterSpacing = 0.5.sp,
-                        fontWeight = if (zoomed) FontWeight.SemiBold else FontWeight.Normal,
-                    )
-                }
-            }
-
-            // fixed before/after badge
-            if (compareMode && previewSrc != null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 14.dp)
-                        .glassControl(shape = RoundedCornerShape(9.dp), tint = GlassTint.ACTIVE)
-                        .clickable { compareMode = false }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.compare_original),
-                        color = FlowCream,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 9.sp,
-                        letterSpacing = 1.sp,
-                    )
-                }
-            }
-
-            if (holdingOriginal && previewSrc != null) {
-                Pill("ORIGINAL", Modifier.align(Alignment.TopCenter).padding(top = 10.dp), filled = false)
-            }
-            if (toast != null) {
-                Pill(toast!!, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), filled = true)
-            }
-        }
-
-        if (previewSrc != null) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(FlowSurface),
-            ) {
-                // resolved outside the lambdas: stringResource is @Composable only
-                // A layer is the edit target when one is selected and it is not empty.
-        // Everything below reads through these two so the tabs keep working on the
-        // base look when nothing is selected.
-                val selLayer = Layers.selected(state)
-                val editLayer = selLayer?.takeIf { it.content != LayerContent.EMPTY }
-                val copiedMsg = stringResource(R.string.look_copied)
-                val pastedMsg = stringResource(R.string.look_pasted)
-
-                // Show which layer is being edited whenever a non-base layer is active
-                // (Mode 0 has its own cube-stack strip, and Mode 7 is the Layers panel).
-                if (editLayer != null && mode != 0 && mode != 7) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(FlowElevated)
-                            .padding(horizontal = 16.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.layer_editing_banner, editLayer.displayName),
-                            color = FlowCream,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 9.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = stringResource(R.string.layer_back_to_base),
-                            color = FlowTextDim,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.SemiBold,
+                        val radiusPx = (if (brushing) brushRadius else spotRadius) *
+                            minOf(imageRect.width, imageRect.height)
+                        PaintLoupe(
+                            bitmap = loupeImage,
+                            touchPos = loupePos,
+                            canvasSize = canvasSize,
+                            imageRect = imageRect,
+                            brushRadiusPx = radiusPx,
+                            isErase = brushing && brushErase,
+                            visible = true,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { state = state.copy(selectedLayerId = null) }
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                                .statusBarsPadding()
+                                .padding(top = 46.dp),
                         )
                     }
                 }
+            }
+                        // Floating canvas badges (positioned cleanly below the floating top Liquid Glass bar)
+                        val bottomBadgeClearance by animateDpAsState(
+                            targetValue = if (trayExpanded) 12.dp else 82.dp,
+                            animationSpec = LiquidMotion.indicatorSpec(),
+                            label = "canvasBottomBadgePad",
+                        )
 
-                when (mode) {
-                    0 -> {
-                        val cubeLayers = state.layers.filter { it.content == LayerContent.CUBE }
-                        val editingCubeLayer = editLayer?.takeIf { it.content == LayerContent.CUBE }
-                        val activeCubeKey = if (editingCubeLayer != null) editingCubeLayer.lutKey else state.lutKey
-                        val activeCubeIntensity = if (editingCubeLayer != null) editingCubeLayer.lutIntensity else state.lutIntensity
-                        val hasActiveCube = if (editingCubeLayer != null) {
-                            !editingCubeLayer.lutKey.isNullOrBlank()
-                        } else {
-                            state.lutKey != null || state.customLut != null
-                        }
-                        val activeCubeCount = (if (state.lutKey != null || state.customLut != null) 1 else 0) +
-                            cubeLayers.count { it.isRenderable }
-
-                        // Cube stack bar: mix multiple cubes together right from the Cubes tab.
-                        if (state.lutKey != null || state.customLut != null || cubeLayers.isNotEmpty()) {
-                            CubeStackBar(
-                                baseKey = state.lutKey,
-                                baseCustomName = state.customLutName,
-                                baseIntensity = state.lutIntensity,
-                                cubeLayers = cubeLayers,
-                                selectedLayerId = editingCubeLayer?.id,
-                                entries = allEntries,
-                                activeCubeKey = activeCubeKey,
-                                favoriteKeys = favoriteCubes,
-                                onToggleFavorite = ::toggleFavoriteCube,
-                                onSelectBase = { state = state.copy(selectedLayerId = null) },
-                                onSelectLayer = { id -> state = state.copy(selectedLayerId = id) },
-                                onAddCubeLayer = {
-                                    val fresh = Layers.newLayer().copy(
-                                        content = LayerContent.CUBE,
-                                        lutIntensity = 0.65f,
-                                    )
-                                    state = state.copy(
-                                        layers = state.layers + fresh,
-                                        selectedLayerId = fresh.id,
-                                    )
-                                    toast = context.getString(R.string.cubes_pick_to_stack)
-                                },
-                                onRemoveLayer = { id -> state = Layers.remove(state, id) },
-                            )
-                        }
-
-                        if (hasActiveCube) {
-                            IntensityRow(
-                                value = activeCubeIntensity,
-                                onChange = { v ->
-                                    if (editingCubeLayer != null) {
-                                        state = Layers.update(state, editingCubeLayer.id) {
-                                            it.copy(lutIntensity = v)
+                        // Revert-all pill (appears smoothly only when edits exist)
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = previewSrc != null && !state.isPristine,
+                            enter = fadeIn(tween(LiquidMotion.FastFadeDurationMs)) +
+                                scaleIn(LiquidMotion.expandSpec(), initialScale = 0.85f),
+                            exit = fadeOut(tween(LiquidMotion.FastFadeDurationMs)) +
+                                scaleOut(LiquidMotion.collapseSpec(), targetScale = 0.85f),
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .statusBarsPadding()
+                                .padding(top = 60.dp, start = 14.dp),
+                        ) {
+                            LiquidGlassIconButton(
+                                onClick = {
+                                    state.layers.forEach { layer ->
+                                        layer.maskId?.takeIf { it.isNotBlank() }?.let { mid ->
+                                            scope.launch(Dispatchers.IO) { MaskStore.deleteById(context, mid) }
                                         }
-                                    } else {
-                                        state = state.copy(lutIntensity = v)
+                                    }
+                                    state = EditState()
+                                    mask.clear()
+                                    layerMasks = emptyMap()
+                                    maskVersion++
+                                    selectedTextId = null
+                                    splitMode = false
+                                    compareMode = false
+                                    brushing = false
+                                    brushErase = false
+                                    spotMode = false
+                                    loupeTouchPos = null
+                                    toast = null
+                                },
+                                size = 34.dp,
+                                tint = FlowLiquidGlassDefaults.ControlTint,
+                                appearance = FlowLiquidGlassDefaults.EditorChromeAppearance,
+                            ) {
+                                Text(
+                                    text = "↺",
+                                    color = FlowText,
+                                    fontSize = 15.sp,
+                                )
+                            }
+                        }
+
+                        // Concise floating pill banner while painting a per-layer mask
+                        val activeMaskLayer = Layers.selected(state)
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = previewSrc != null && brushing && activeMaskLayer != null && !holdingOriginal,
+                            enter = fadeIn(tween(LiquidMotion.FastFadeDurationMs)) +
+                                scaleIn(LiquidMotion.expandSpec(), initialScale = 0.88f),
+                            exit = fadeOut(tween(LiquidMotion.FastFadeDurationMs)) +
+                                scaleOut(LiquidMotion.collapseSpec(), targetScale = 0.88f),
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .statusBarsPadding()
+                                .padding(top = 60.dp),
+                        ) {
+                            if (activeMaskLayer != null) {
+                                LiquidGlassPill(
+                                    onClick = { brushing = false },
+                                    active = true,
+                                    height = 32.dp,
+                                    tint = FlowLiquidGlassDefaults.ActiveControlTint,
+                                    appearance = FlowLiquidGlassDefaults.EditorChromeAppearance,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.v19_layer_mask_banner, activeMaskLayer.displayName),
+                                        color = FlowCream,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 9.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.v19_layer_mask_done),
+                                        color = FlowText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
+
+                        // Zoom Liquid Glass control pill isolated in its own scope so pinch-to-zoom
+                        // never recomposes the rest of EditorScreen.
+                        if (previewSrc != null) {
+                            ZoomGlassPill(
+                                zoomState = zoomState,
+                                onCycleZoom = {
+                                    val z = zoomState.floatValue
+                                    val next = when {
+                                        z < 1.4f -> 2.5f
+                                        z < 2.9f -> 4f
+                                        else -> 1f
+                                    }
+                                    zoomState.floatValue = next
+                                    if (next <= 1.02f) {
+                                        panXState.floatValue = 0f
+                                        panYState.floatValue = 0f
                                     }
                                 },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .statusBarsPadding()
+                                    .padding(top = 60.dp, end = 14.dp),
                             )
                         }
+
+                        // Fixed before/after badge
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = compareMode && previewSrc != null,
+                            enter = fadeIn(tween(LiquidMotion.FastFadeDurationMs)) +
+                                scaleIn(LiquidMotion.expandSpec(), initialScale = 0.88f),
+                            exit = fadeOut(tween(LiquidMotion.FastFadeDurationMs)) +
+                                scaleOut(LiquidMotion.collapseSpec(), targetScale = 0.88f),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .then(if (!trayExpanded) Modifier.navigationBarsPadding() else Modifier)
+                                .padding(bottom = bottomBadgeClearance),
+                        ) {
+                            LiquidGlassPill(
+                                onClick = { compareMode = false },
+                                active = true,
+                                height = 34.dp,
+                                tint = FlowLiquidGlassDefaults.ActiveControlTint,
+                                appearance = FlowLiquidGlassDefaults.EditorChromeAppearance,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.compare_original),
+                                    color = FlowCream,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 9.sp,
+                                    letterSpacing = 1.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+
+                        // Hold-to-compare badge
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = holdingOriginal && previewSrc != null,
+                            enter = fadeIn(tween(140)) + scaleIn(LiquidMotion.expandSpec(), initialScale = 0.90f),
+                            exit = fadeOut(tween(140)) + scaleOut(LiquidMotion.collapseSpec(), targetScale = 0.90f),
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .statusBarsPadding()
+                                .padding(top = 60.dp),
+                        ) {
+                            LiquidGlassSurface(
+                                cornerRadius = 999.dp,
+                                tint = FlowLiquidGlassDefaults.ToastTint,
+                                appearance = FlowLiquidGlassDefaults.EditorChromeAppearance,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = "ORIGINAL",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 9.sp,
+                                    letterSpacing = 1.4.sp,
+                                    color = FlowCream,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+
+                        // Floating Liquid Glass toast notification
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = toast != null,
+                            enter = fadeIn(tween(LiquidMotion.FastFadeDurationMs)) +
+                                scaleIn(LiquidMotion.expandSpec(), initialScale = 0.88f),
+                            exit = fadeOut(tween(LiquidMotion.FastFadeDurationMs)) +
+                                scaleOut(LiquidMotion.collapseSpec(), targetScale = 0.88f),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .then(if (!trayExpanded) Modifier.navigationBarsPadding() else Modifier)
+                                .padding(bottom = if (compareMode) bottomBadgeClearance + 42.dp else bottomBadgeClearance),
+                        ) {
+                            LiquidGlassSurface(
+                                cornerRadius = 999.dp,
+                                tint = FlowLiquidGlassDefaults.ToastTint,
+                                appearance = FlowLiquidGlassDefaults.EditorChromeAppearance,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 7.dp),
+                            ) {
+                                Text(
+                                    text = toast ?: lastToast,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 10.sp,
+                                    letterSpacing = 0.8.sp,
+                                    color = FlowCream,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
+                    }
+
+                    // ---- collapsible smoked glass tool tray ----
+                    // Dense sliders, histograms, curves, and color wheels live inside a
+                    // non-refractive smoked darkroom glass sheet with a luminous top specular
+                    // hairline so colour-grading accuracy is never distorted.
+                    AnimatedVisibility(
+                        visible = previewSrc != null && trayExpanded,
+                        enter = expandVertically(
+                            animationSpec = LiquidMotion.expandSpec(),
+                            expandFrom = Alignment.Bottom,
+                        ) + fadeIn(tween(LiquidMotion.FastFadeDurationMs)),
+                        exit = shrinkVertically(
+                            animationSpec = LiquidMotion.collapseSpec(),
+                            shrinkTowards = Alignment.Bottom,
+                        ) + fadeOut(tween(140)),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(bottom = 72.dp),
+                        ) {
+                            LiquidGlassSheet(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp),
+                                corners = LiquidGlassCorners(24.dp),
+                                refractive = false,
+                                padding = PaddingValues(bottom = 4.dp),
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    // Sleek collapse handle at top of smoked glass tray
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                            ) { trayExpanded = false }
+                                            .padding(top = 8.dp, bottom = 4.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(34.dp)
+                                                .height(3.5.dp)
+                                                .clip(CircleShape)
+                                                .background(FlowGlassRimTop.copy(alpha = 0.24f)),
+                                        )
+                                    }
+
+                                    // A layer is the edit target when one is selected and not empty.
+                                    val selLayer = Layers.selected(state)
+                                    val editLayer = selLayer?.takeIf { it.content != LayerContent.EMPTY }
+                                    val copiedMsg = stringResource(R.string.look_copied)
+                                    val pastedMsg = stringResource(R.string.look_pasted)
+
+                                    AnimatedVisibility(
+                                        visible = editLayer != null && mode != 0 && mode != 7,
+                                        enter = expandVertically(LiquidMotion.expandSpec()) +
+                                            fadeIn(tween(LiquidMotion.FastFadeDurationMs)),
+                                        exit = shrinkVertically(LiquidMotion.collapseSpec()) +
+                                            fadeOut(tween(130)),
+                                    ) {
+                                        if (editLayer != null) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 14.dp, vertical = 3.dp)
+                                                    .glassControl(
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        tint = GlassTint.ACTIVE,
+                                                    )
+                                                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.layer_editing_banner, editLayer.displayName),
+                                                    color = FlowCream,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 9.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                Text(
+                                                    text = stringResource(R.string.layer_back_to_base),
+                                                    color = FlowTextDim,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .clickable { state = state.copy(selectedLayerId = null) }
+                                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    AnimatedContent(
+                                        targetState = mode,
+                                        transitionSpec = {
+                                            val dir = if (targetState > initialState) 1 else -1
+                                            (fadeIn(tween(LiquidMotion.FastFadeDurationMs)) +
+                                                slideInHorizontally(LiquidMotion.NavigationSpring) { (it / 10) * dir })
+                                                .togetherWith(
+                                                    fadeOut(tween(130)) +
+                                                        slideOutHorizontally(LiquidMotion.NavigationSpring) { -(it / 10) * dir },
+                                                )
+                                        },
+                                        label = "editorToolTrayContent",
+                                    ) { currentMode ->
+                                        when (currentMode) {
+                                            0 -> Column {
+                                                val cubeLayers = state.layers.filter { it.content == LayerContent.CUBE }
+                                                val editingCubeLayer = editLayer?.takeIf { it.content == LayerContent.CUBE }
+                                                val activeCubeKey = if (editingCubeLayer != null) editingCubeLayer.lutKey else state.lutKey
+                                                val activeCubeIntensity = if (editingCubeLayer != null) editingCubeLayer.lutIntensity else state.lutIntensity
+                                                val hasActiveCube = if (editingCubeLayer != null) {
+                                                    !editingCubeLayer.lutKey.isNullOrBlank()
+                                                } else {
+                                                    state.lutKey != null || state.customLut != null
+                                                }
+                                                val activeCubeCount = (if (state.lutKey != null || state.customLut != null) 1 else 0) +
+                                                    cubeLayers.count { it.isRenderable }
+
+                                                // Cube stack bar: mix multiple cubes together right from the Cubes tab.
+                                                AnimatedVisibility(
+                                                    visible = state.lutKey != null || state.customLut != null || cubeLayers.isNotEmpty(),
+                                                    enter = expandVertically(LiquidMotion.expandSpec()) +
+                                                        fadeIn(tween(LiquidMotion.FastFadeDurationMs)),
+                                                    exit = shrinkVertically(LiquidMotion.collapseSpec()) +
+                                                        fadeOut(tween(130)),
+                                                ) {
+                                                    CubeStackBar(
+                                                        baseKey = state.lutKey,
+                                                        baseCustomName = state.customLutName,
+                                                        baseIntensity = state.lutIntensity,
+                                                        cubeLayers = cubeLayers,
+                                                        selectedLayerId = editingCubeLayer?.id,
+                                                        entries = allEntries,
+                                                        activeCubeKey = activeCubeKey,
+                                                        favoriteKeys = favoriteCubes,
+                                                        onToggleFavorite = ::toggleFavoriteCube,
+                                                        onSelectBase = { state = state.copy(selectedLayerId = null) },
+                                                        onSelectLayer = { id -> state = state.copy(selectedLayerId = id) },
+                                                        onAddCubeLayer = {
+                                                            val fresh = Layers.newLayer().copy(
+                                                                content = LayerContent.CUBE,
+                                                                lutIntensity = 0.65f,
+                                                            )
+                                                            state = state.copy(
+                                                                layers = state.layers + fresh,
+                                                                selectedLayerId = fresh.id,
+                                                            )
+                                                            toast = context.getString(R.string.cubes_pick_to_stack)
+                                                        },
+                                                        onRemoveLayer = { id -> removeLayerWithMask(id) },
+                                                    )
+                                                }
+
+                                                AnimatedVisibility(
+                                                    visible = hasActiveCube,
+                                                    enter = expandVertically(LiquidMotion.expandSpec()) +
+                                                        fadeIn(tween(LiquidMotion.FastFadeDurationMs)),
+                                                    exit = shrinkVertically(LiquidMotion.collapseSpec()) +
+                                                        fadeOut(tween(130)),
+                                                ) {
+                                                    IntensityRow(
+                                                        value = activeCubeIntensity,
+                                                        onChange = { v ->
+                                                            if (editingCubeLayer != null) {
+                                                                state = Layers.update(state, editingCubeLayer.id) {
+                                                                    it.copy(lutIntensity = v)
+                                                                }
+                                                            } else {
+                                                                state = state.copy(lutIntensity = v)
+                                                            }
+                                                        },
+                                                    )
+                                                }
                         CubeCarousel(
                             entries = visibleCubes,
                             totalCount = allEntries.size,
@@ -1449,7 +2294,7 @@ fun EditorScreen(
                             onSelect = { key ->
                                 if (editingCubeLayer != null) {
                                     if (key == null) {
-                                        state = Layers.remove(state, editingCubeLayer.id)
+                                        removeLayerWithMask(editingCubeLayer.id)
                                     } else {
                                         val entry = allEntries.firstOrNull { it.key == key }
                                         val label = entry?.let { CubeCatalog.fullLabel(it) } ?: key.uppercase()
@@ -1483,10 +2328,15 @@ fun EditorScreen(
                                     toast = context.getString(R.string.cubes_no_look_to_export)
                                 }
                             },
+                            onCompare = {
+                                if (previewSrc != null && allEntries.isNotEmpty()) {
+                                    showLutCompare = true
+                                }
+                            },
                         )
                     }
                     1 -> Column {
-                        // Spot removal controls
+                        // Spot removal + active brush paint/erase toggle controls
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1518,6 +2368,21 @@ fun EditorScreen(
                                 ) {
                                     state = state.copy(spots = emptyList())
                                 }
+                            } else if (brushing) {
+                                MiniChip(
+                                    label = stringResource(R.string.v19_brush_paint),
+                                    enabled = true,
+                                    active = !brushErase,
+                                ) {
+                                    brushErase = false
+                                }
+                                MiniChip(
+                                    label = stringResource(R.string.v19_brush_erase),
+                                    enabled = true,
+                                    active = brushErase,
+                                ) {
+                                    brushErase = true
+                                }
                             }
                             Spacer(Modifier.weight(1f))
                             if (spotMode) {
@@ -1537,40 +2402,99 @@ fun EditorScreen(
                             rangeMax = rangeMax,
                             rangeHue = rangeHue,
                             rangeTolerance = rangeTolerance,
-                            onRange = { lo, hi -> rangeMin = lo; rangeMax = hi },
-                            onHue = { rangeHue = it },
-                            onTolerance = { rangeTolerance = it },
-                            onAdditive = { state = state.copy(maskAdditive = it) },
-                            onShape = {
-                                state = state.copy(maskShape = it, useMask = true)
-                                if (it == MaskShape.BRUSH) {
-                                    mask.clear()
-                                    maskVersion++
+                            onRange = { lo, hi ->
+                                rangeMin = lo
+                                rangeMax = hi
+                                shapeApplyVersion++
+                            },
+                            onHue = {
+                                rangeHue = it
+                                shapeApplyVersion++
+                            },
+                            onTolerance = {
+                                rangeTolerance = it
+                                shapeApplyVersion++
+                            },
+                            onAdditive = {
+                                state = state.copy(maskAdditive = it)
+                                shapeApplyVersion++
+                            },
+                            onShape = { nextShape ->
+                                val isLayerMask = state.selectedLayerId != null
+                                state = state.copy(
+                                    maskShape = nextShape,
+                                    useMask = if (isLayerMask) state.useMask else true,
+                                )
+                                if (nextShape == MaskShape.BRUSH) {
+                                    if (!isLayerMask) {
+                                        mask.clear()
+                                        maskVersion++
+                                    }
+                                } else {
+                                    shapeApplyVersion++
                                 }
                             },
-                            onGeometry = { state = state.copy(maskGeometry = it, useMask = true) },
+                            onGeometry = {
+                                val isLayerMask = state.selectedLayerId != null
+                                state = state.copy(
+                                    maskGeometry = it,
+                                    useMask = if (isLayerMask) state.useMask else true,
+                                )
+                                shapeApplyVersion++
+                            },
                         )
                         MaskControls(
-                            useMask = state.useMask,
+                            useMask = if (state.selectedLayerId != null) {
+                                activeLayerMasksFor(state, layerMasks)[state.selectedLayerId]?.hasContent() == true
+                            } else {
+                                state.useMask
+                            },
                             brushing = brushing,
                             maskTarget = state.maskTarget,
-                            onToggleMask = { state = state.copy(useMask = !state.useMask) },
+                            onToggleMask = {
+                                val selId = state.selectedLayerId
+                                if (selId != null) {
+                                    brushing = !brushing
+                                    if (brushing) {
+                                        spotMode = false
+                                        splitMode = false
+                                    }
+                                } else {
+                                    state = state.copy(useMask = !state.useMask)
+                                }
+                            },
                             onToggleBrush = {
                                 brushing = !brushing
                                 if (brushing) {
                                     spotMode = false
-                                    state = state.copy(useMask = true)
+                                    if (state.selectedLayerId == null) {
+                                        state = state.copy(useMask = true)
+                                    }
                                     splitMode = false
                                 }
                             },
                             onTargetChange = { state = state.copy(maskTarget = it, useMask = true) },
                             onClear = {
-                                mask.clear()
-                                maskVersion++
+                                val selId = state.selectedLayerId
+                                if (selId != null) {
+                                    clearLayerMask(selId)
+                                } else {
+                                    mask.clear()
+                                    maskVersion++
+                                }
                             },
                             onInvert = {
-                                mask.invert()
-                                maskVersion++
+                                val selId = state.selectedLayerId
+                                if (selId != null) {
+                                    ensureLayerMask(selId)?.let { (mid, mData) ->
+                                        mData.invert()
+                                        maskVersion++
+                                        persistLayerMask(mid, mData)
+                                    }
+                                } else {
+                                    mask.invert()
+                                    maskVersion++
+                                }
                             },
                         )
                         EffectsPanel(
@@ -1730,6 +2654,7 @@ fun EditorScreen(
                                 state = state.copy(adjustments = newAdj)
                             }
                         },
+                        previewBitmap = rendered,
                     )
                     3 -> CurvesPanel(
                         curves = state.curves,
@@ -1768,10 +2693,10 @@ fun EditorScreen(
                             onSelect = {},
                             onChange = { ov ->
                                 val next = ov.texts.firstOrNull()
-                                state = if (next == null) {
-                                    com.zyon.flow.edit.Layers.remove(state, editLayer.id)
+                                if (next == null) {
+                                    removeLayerWithMask(editLayer.id)
                                 } else {
-                                    com.zyon.flow.edit.Layers.update(state, editLayer.id) {
+                                    state = com.zyon.flow.edit.Layers.update(state, editLayer.id) {
                                         it.copy(text = next)
                                     }
                                 }
@@ -1850,10 +2775,10 @@ fun EditorScreen(
                             singleLayerMode = true,
                             onChange = { ov ->
                                 val next = ov.stickers.lastOrNull()
-                                state = if (next == null) {
-                                    com.zyon.flow.edit.Layers.remove(state, editLayer.id)
+                                if (next == null) {
+                                    removeLayerWithMask(editLayer.id)
                                 } else {
-                                    com.zyon.flow.edit.Layers.update(state, editLayer.id) {
+                                    state = com.zyon.flow.edit.Layers.update(state, editLayer.id) {
                                         it.copy(sticker = next)
                                     }
                                 }
@@ -1879,7 +2804,7 @@ fun EditorScreen(
                         onToggleVisible = { state = com.zyon.flow.edit.Layers.toggleVisible(state, it) },
                         onToggleLock = { state = com.zyon.flow.edit.Layers.toggleLock(state, it) },
                         onMove = { id, up -> state = com.zyon.flow.edit.Layers.move(state, id, up) },
-                        onDelete = { state = com.zyon.flow.edit.Layers.remove(state, it) },
+                        onDelete = { id -> removeLayerWithMask(id) },
                         onOpacityChange = { id, opacity ->
                             state = com.zyon.flow.edit.Layers.update(state, id) {
                                 it.copy(opacity = opacity)
@@ -1890,12 +2815,50 @@ fun EditorScreen(
                                 it.copy(blendMode = blend)
                             }
                         },
+                        maskedLayerIds = activeLayerMasksFor(state, layerMasks).keys,
+                        onEditLayerMask = { layerId ->
+                            state = state.copy(
+                                selectedLayerId = layerId,
+                                maskShape = MaskShape.BRUSH,
+                            )
+                            mode = 1
+                            trayExpanded = true
+                            brushing = true
+                            brushErase = false
+                            spotMode = false
+                            splitMode = false
+                        },
+                        onClearLayerMask = { layerId ->
+                            clearLayerMask(layerId, showToast = true)
+                        },
                     )
                     8 -> CropPanel(transform = state.transform, onChange = { state = state.copy(transform = it) })
-                    9 -> BorderPanel(
-                        border = state.border,
-                        onChange = { state = state.copy(border = it) },
-                    )
+                    9 -> {
+                        val activeLutDisplayName = remember(
+                            state.customLutName,
+                            state.lutKey,
+                            state.layers,
+                            state.presetId,
+                            allEntries,
+                        ) {
+                            state.customLutName?.trim()?.takeIf { it.isNotBlank() }
+                                ?: state.lutKey?.let { key ->
+                                    allEntries.firstOrNull { it.key == key }?.let { CubeCatalog.fullLabel(it) }
+                                        ?: key.uppercase()
+                                }
+                                ?: state.layers.firstOrNull { it.content == LayerContent.CUBE && it.isRenderable }
+                                    ?.let { layer ->
+                                        layer.lutName?.takeIf { it.isNotBlank() } ?: layer.lutKey?.uppercase()
+                                    }
+                                ?: if (state.presetId != "original") state.preset.name else null
+                        }
+                        BorderPanel(
+                            border = state.border,
+                            onChange = { state = state.copy(border = it) },
+                            exifInfo = exifInfo,
+                            activeLutName = activeLutDisplayName,
+                        )
+                    }
                     else -> RecipePanel(
                         recipes = recipes,
                         clipboardHasContent = com.zyon.flow.edit.EditClipboard.hasContent,
@@ -1931,73 +2894,143 @@ fun EditorScreen(
                             RecipeStore.save(context, updated)
                             toast = context.getString(R.string.recipe_deleted_toast)
                         },
+                        onImportRecipe = { showImportRecipeDialog = true },
+                        onShareRecipe = { recipe -> shareRecipeTarget = recipe },
                     )
-                }
-
-                val activeModes = remember(state) {
-                    buildSet {
-                        if (state.lutKey != null || state.customLut != null ||
-                            state.layers.any { it.content == LayerContent.CUBE && it.isRenderable }
-                        ) add(0)
-                        if ((state.effectId != "none" && state.effectIntensity > 0.004f) ||
-                            state.spots.isNotEmpty() || state.useMask ||
-                            state.layers.any { it.content == LayerContent.EFFECT && it.isRenderable }
-                        ) add(1)
-                        if (state.adjustments.hasAnyChange() || state.splitShadow != 0f ||
-                            state.splitHighlight != 0f || !state.colorGrading.isIdentity ||
-                            state.layers.any { it.content == LayerContent.COLOUR && it.isRenderable }
-                        ) add(2)
-                        if (!state.curves.isIdentity) add(3)
-                        if (!state.hsl.isIdentity) add(4)
-                        if (state.overlays.texts.any { !it.isBlank() } ||
-                            state.layers.any { it.content == LayerContent.TEXT && it.isRenderable }
-                        ) add(5)
-                        if (state.overlays.stickers.any { it.visible } ||
-                            state.layers.any { it.content == LayerContent.STICKER && it.isRenderable }
-                        ) add(6)
-                        if (state.layers.isNotEmpty()) add(7)
-                        if (state.transform != Transform()) add(8)
-                        if (!state.border.isNone) add(9)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
-                ModeBar(
-                    selected = mode,
-                    activeModes = activeModes,
-                    splitActive = splitMode,
-                    onSelect = { newMode ->
-                        mode = newMode
-                        // Split belongs to the look views; leaving it on across
-                        // an editing tab made the canvas feel stuck.
-                        if (newMode in 5..8) splitMode = false
-                        // The brush and the repair tool both capture canvas
-                        // taps, so both release it when their tab is left.
-                        if (newMode != 1) {
+                // ---- floating Liquid Glass top bar ----
+                // Isolated composable so slider drags and preview bitmap updates skip top-chrome recomposition.
+                // Split into left (2 shapes) and right (2 shapes) groups to avoid blurring the empty middle spacer.
+                EditorTopChrome(
+                    canUndo = canUndo,
+                    canRedo = canRedo,
+                    hasPhoto = previewSrc != null,
+                    compareMode = compareMode,
+                    layersActive = mode == 7 && trayExpanded,
+                    hasLayers = state.layers.isNotEmpty(),
+                    hasSnapshots = snapshots.isNotEmpty(),
+                    canExport = exportSrc != null && !saving,
+                    leftGroup = topLeftGlassGroup,
+                    rightGroup = topRightGlassGroup,
+                    onBack = onBack,
+                    onUndo = {
+                        val prev = history.undo() ?: return@EditorTopChrome
+                        replayingHistory = true
+                        state = prev
+                        canUndo = history.canUndo
+                        canRedo = history.canRedo
+                    },
+                    onRedo = {
+                        val next = history.redo() ?: return@EditorTopChrome
+                        replayingHistory = true
+                        state = next
+                        canUndo = history.canUndo
+                        canRedo = history.canRedo
+                    },
+                    onToggleCompare = { compareMode = !compareMode },
+                    onToggleLayers = {
+                        if (mode == 7 && trayExpanded) {
+                            trayExpanded = false
+                        } else {
+                            mode = 7
+                            trayExpanded = true
+                            splitMode = false
                             brushing = false
                             spotMode = false
                         }
                     },
-                    onToggleSplit = {
-                        splitMode = !splitMode
-                        brushing = false
-                    },
-                    onImport = {
-                        picker.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        )
-                    },
+                    onOpenSnapshots = { showSnapshotsSheet = true },
+                    onShare = { commitShare() },
+                    onExport = { showExport = true },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
+
+                // ---- floating Liquid Glass bottom category dock ----
+                if (previewSrc != null) {
+                    val activeModes = remember(state) {
+                        buildSet {
+                            if (state.lutKey != null || state.customLut != null ||
+                                state.layers.any { it.content == LayerContent.CUBE && it.isRenderable }
+                            ) add(0)
+                            if ((state.effectId != "none" && state.effectIntensity > 0.004f) ||
+                                state.spots.isNotEmpty() || state.useMask ||
+                                state.layers.any { it.content == LayerContent.EFFECT && it.isRenderable }
+                            ) add(1)
+                            if (state.adjustments.hasAnyChange() || state.splitShadow != 0f ||
+                                state.splitHighlight != 0f || !state.colorGrading.isIdentity ||
+                                state.layers.any { it.content == LayerContent.COLOUR && it.isRenderable }
+                            ) add(2)
+                            if (!state.curves.isIdentity) add(3)
+                            if (!state.hsl.isIdentity) add(4)
+                            if (state.overlays.texts.any { !it.isBlank() } ||
+                                state.layers.any { it.content == LayerContent.TEXT && it.isRenderable }
+                            ) add(5)
+                            if (state.overlays.stickers.any { it.visible } ||
+                                state.layers.any { it.content == LayerContent.STICKER && it.isRenderable }
+                            ) add(6)
+                            if (state.layers.isNotEmpty()) add(7)
+                            if (state.transform != Transform()) add(8)
+                            if (!state.border.isNone) add(9)
+                        }
+                    }
+
+                    EditorBottomDock(
+                        selected = mode,
+                        trayExpanded = trayExpanded,
+                        activeModes = activeModes,
+                        splitActive = splitMode,
+                        group = bottomGlassGroup,
+                        onSelect = { newMode ->
+                            if (newMode == mode && trayExpanded) {
+                                trayExpanded = false
+                            } else {
+                                mode = newMode
+                                trayExpanded = true
+                            }
+                            if (newMode in 5..8) splitMode = false
+                            if (newMode != 1) {
+                                brushing = false
+                                spotMode = false
+                            }
+                        },
+                        onToggleSplit = {
+                            splitMode = !splitMode
+                            brushing = false
+                        },
+                        onImport = {
+                            picker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        },
+                        onToggleTray = { trayExpanded = !trayExpanded },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
             }
         }
-    }
 
-    // Blocking progress while the full-size render and the file write happen.
-    RenderOverlay(
-        visible = saving,
-        stage = renderStage,
-        progress = renderProgress,
-        preview = rendered,
-    )
+        // Blocking progress while the full-size render and the file write happen.
+        RenderOverlay(
+            visible = saving,
+            stage = renderStage,
+            progress = renderProgress,
+            preview = rendered,
+        )
     }
 }
 
@@ -2035,21 +3068,21 @@ private fun CubeStackBar(
                 val isFav = activeCubeKey in favoriteKeys
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isFav) FlowCream.copy(alpha = 0.16f) else FlowElevated)
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isFav) FlowCream.copy(alpha = 0.15f) else FlowSurface)
                         .border(
                             1.dp,
-                            if (isFav) FlowCream else FlowLine,
-                            RoundedCornerShape(8.dp),
+                            if (isFav) FlowCream.copy(alpha = 0.5f) else FlowLine,
+                            RoundedCornerShape(12.dp),
                         )
-                        .clickable { onToggleFavorite(activeCubeKey) }
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                        .clickable { onToggleFavorite(activeCubeKey) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = if (isFav) "★" else "☆",
-                        color = if (isFav) FlowCream else FlowTextDim,
-                        fontSize = 11.sp,
+                        color = FlowCream,
+                        fontSize = 14.sp,
                     )
                 }
             }
@@ -2062,22 +3095,22 @@ private fun CubeStackBar(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) FlowCream else FlowElevated)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (selected) FlowCream.copy(alpha = 0.15f) else FlowSurface)
                     .border(
                         1.dp,
-                        if (selected) FlowCream else FlowLine,
-                        RoundedCornerShape(8.dp),
+                        if (selected) FlowCream.copy(alpha = 0.42f) else FlowLine,
+                        RoundedCornerShape(12.dp),
                     )
                     .clickable(onClick = onSelectBase)
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 Text(
                     text = "$baseLabel$pct",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (selected) FlowBlack else FlowText,
+                    fontFamily = FlowMono,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (selected) FlowCream else FlowTextDim,
                     maxLines = 1,
                 )
             }
@@ -2165,6 +3198,7 @@ private fun CubeCarousel(
     onImportCube: () -> Unit = {},
     onClearCube: () -> Unit = {},
     onExportCube: () -> Unit = {},
+    onCompare: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -2172,99 +3206,128 @@ private fun CubeCarousel(
             .heightIn(max = 265.dp)
             .padding(top = 6.dp, bottom = 4.dp),
     ) {
-        // Search bar
+        // Search bar + compact LUT Contact Sheet compare grid button
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .height(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(FlowElevated)
-                .border(
-                    1.dp,
-                    if (query.isNotBlank()) FlowCream.copy(alpha = 0.45f) else FlowLine,
-                    RoundedCornerShape(10.dp),
-                )
-                .padding(horizontal = 10.dp),
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "⌕",
-                color = FlowTextDim,
-                fontSize = 13.sp,
-            )
-            Spacer(Modifier.width(7.dp))
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (query.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.cubes_search_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontSize = 11.sp,
-                        color = FlowTextDim.copy(alpha = 0.7f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(FlowElevated)
+                    .border(
+                        1.dp,
+                        if (query.isNotBlank()) FlowCream.copy(alpha = 0.45f) else FlowLine,
+                        RoundedCornerShape(10.dp),
+                    )
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "⌕",
+                    color = FlowTextDim,
+                    fontSize = 13.sp,
+                )
+                Spacer(Modifier.width(7.dp))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.cubes_search_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 11.sp,
+                            color = FlowTextDim.copy(alpha = 0.7f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                            color = FlowText,
+                            fontSize = 11.sp,
+                        ),
+                        cursorBrush = SolidColor(FlowCream),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodySmall.copy(
-                        color = FlowText,
+                if (query.isNotEmpty()) {
+                    Text(
+                        text = "${entries.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 9.sp,
+                        color = FlowCream,
+                        modifier = Modifier.padding(end = 6.dp),
+                    )
+                    Text(
+                        text = "✕",
+                        color = FlowTextDim,
                         fontSize = 11.sp,
-                    ),
-                    cursorBrush = SolidColor(FlowCream),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { onQueryChange("") }
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                    )
+                } else if (activeTag != CubeTag.ALL) {
+                    Text(
+                        text = "${entries.size}/$totalCount",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 9.sp,
+                        color = FlowTextDim,
+                    )
+                }
             }
-            if (query.isNotEmpty()) {
-                Text(
-                    text = "${entries.size}",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 9.sp,
-                    color = FlowCream,
-                    modifier = Modifier.padding(end = 6.dp),
-                )
-                Text(
-                    text = "✕",
-                    color = FlowTextDim,
-                    fontSize = 11.sp,
+
+            if (totalCount >= 4) {
+                Row(
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable { onQueryChange("") }
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                )
-            } else if (activeTag != CubeTag.ALL) {
-                Text(
-                    text = "${entries.size}/$totalCount",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 9.sp,
-                    color = FlowTextDim,
-                )
+                        .height(34.dp)
+                        .glassControl(shape = RoundedCornerShape(10.dp), tint = GlassTint.CONTROL)
+                        .clickable(onClick = onCompare)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    GridCompareGlyph(tint = FlowCream)
+                    Text(
+                        text = stringResource(R.string.v19_cubes_compare),
+                        fontFamily = FlowMono,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.6.sp,
+                        color = FlowCream,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
 
         Spacer(Modifier.height(7.dp))
 
-        // Curated tag chips
+        // Curated tag chips (rounded-full mono editorial pills)
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.height(30.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.height(32.dp),
         ) {
             items(CubeTag.entries, key = { it.name }) { tag ->
                 val selected = tag == activeTag
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (selected) FlowCream else Color.Transparent)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (selected) FlowCream else FlowSurface)
                         .border(
                             1.dp,
                             if (selected) FlowCream else FlowLine,
-                            RoundedCornerShape(8.dp),
+                            RoundedCornerShape(999.dp),
                         )
                         .clickable { onTagChange(tag) }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     val tagLabel = if (tag == CubeTag.FAVORITES) {
                         "★ ${stringResource(tag.labelRes).uppercase()}"
@@ -2273,11 +3336,11 @@ private fun CubeCarousel(
                     }
                     Text(
                         text = tagLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        letterSpacing = 0.8.sp,
-                        fontSize = 9.sp,
-                        color = if (selected) FlowBlack else if (tag == CubeTag.FAVORITES && favoriteKeys.isNotEmpty()) FlowCream else FlowTextDim,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        fontFamily = FlowMono,
+                        letterSpacing = 0.5.sp,
+                        fontSize = 10.sp,
+                        color = if (selected) FlowOnPrimary else FlowTextDim,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
             }
@@ -2455,10 +3518,12 @@ private fun Tile(
                 ),
         ) {
             if (bitmap != null) {
+                val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
                 Image(
-                    bitmap = bitmap.asImageBitmap(),
+                    bitmap = imageBitmap,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    filterQuality = FilterQuality.Medium,
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(RoundedCornerShape(7.dp)),
@@ -2492,14 +3557,14 @@ private fun Tile(
         Spacer(Modifier.height(4.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontSize = 9.sp,
+            fontFamily = FlowMono,
+            fontSize = 10.sp,
             letterSpacing = 0.4.sp,
-            color = if (selected) FlowText else FlowTextDim,
+            color = if (selected) FlowCream else FlowTextDim,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = FontWeight.Medium,
         )
         if (subtitle.isNotBlank()) {
             Text(
@@ -2613,21 +3678,751 @@ private fun SaveRecipeDialog(
     }
 }
 
+// ---------------------------------------------------------------- v1.9 modals & glyphs
+
+@Composable
+private fun SnapshotsGlyph(tint: Color) {
+    androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
+        val s = size.minDimension
+        val w = s * 0.095f
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = w)
+        drawRect(
+            color = tint,
+            topLeft = Offset(s * 0.14f, s * 0.24f),
+            size = androidx.compose.ui.geometry.Size(s * 0.54f, s * 0.62f),
+            style = stroke,
+        )
+        drawLine(
+            color = tint.copy(alpha = 0.72f),
+            start = Offset(s * 0.34f, s * 0.14f),
+            end = Offset(s * 0.86f, s * 0.14f),
+            strokeWidth = w,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+        )
+        drawLine(
+            color = tint.copy(alpha = 0.72f),
+            start = Offset(s * 0.86f, s * 0.14f),
+            end = Offset(s * 0.86f, s * 0.72f),
+            strokeWidth = w,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+private fun GridCompareGlyph(tint: Color) {
+    androidx.compose.foundation.Canvas(Modifier.size(12.dp)) {
+        val s = size.minDimension
+        val gap = s * 0.16f
+        val cell = (s - gap) / 2f
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = s * 0.11f)
+        for (r in 0..1) {
+            for (c in 0..1) {
+                drawRect(
+                    color = tint,
+                    topLeft = Offset(c * (cell + gap), r * (cell + gap)),
+                    size = androidx.compose.ui.geometry.Size(cell, cell),
+                    style = stroke,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SnapshotsSheetDialog(
+    snapshots: List<ProjectSnapshot>,
+    defaultName: String,
+    onSave: (String) -> Unit,
+    onRestore: (ProjectSnapshot) -> Unit,
+    onRename: (ProjectSnapshot, String) -> Unit,
+    onDelete: (ProjectSnapshot) -> Unit,
+    onDismiss: () -> Unit,
+    backdrop: Bitmap? = null,
+) {
+    var nameInput by remember(defaultName) { mutableStateOf(defaultName) }
+    var renamingId by remember { mutableStateOf<String?>(null) }
+    var renameText by remember { mutableStateOf("") }
+
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth(0.90f),
+            contentAlignment = Alignment.Center,
+        ) {
+            com.zyon.flow.ui.theme.FrostedPanel(
+                backdrop = backdrop,
+                shape = RoundedCornerShape(22.dp),
+                frost = com.zyon.flow.ui.theme.Frost.MEDIUM,
+                padding = PaddingValues(18.dp),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.v19_snapshots_title),
+                                color = FlowText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontSize = 12.sp,
+                                letterSpacing = 1.2.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.v19_snapshots_subtitle),
+                                color = FlowTextDim,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 10.sp,
+                            )
+                        }
+                        Text(
+                            text = "✕",
+                            color = FlowTextDim,
+                            fontSize = 14.sp,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(onClick = onDismiss)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Save new named snapshot row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = nameInput,
+                            onValueChange = { nameInput = it },
+                            singleLine = true,
+                            placeholder = {
+                                Text(
+                                    text = stringResource(R.string.v19_snapshot_name_hint),
+                                    color = FlowTextDim,
+                                    fontSize = 12.sp,
+                                )
+                            },
+                            colors = androidx.compose.material3.TextFieldDefaults.colors(
+                                focusedTextColor = FlowText,
+                                unfocusedTextColor = FlowText,
+                                focusedContainerColor = FlowElevated,
+                                unfocusedContainerColor = FlowElevated,
+                                focusedIndicatorColor = FlowCream,
+                                unfocusedIndicatorColor = FlowLine,
+                                cursorColor = FlowCream,
+                            ),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(FlowCream)
+                                .clickable {
+                                    val finalName = nameInput.trim().ifBlank { defaultName }
+                                    onSave(finalName)
+                                }
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.v19_snapshot_save),
+                                color = FlowBlack,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.8.sp,
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    if (snapshots.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.v19_snapshot_empty),
+                            color = FlowTextDim,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(vertical = 10.dp),
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 260.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            snapshots.forEach { snap ->
+                                val isRenaming = renamingId == snap.id
+                                val summary = remember(snap.id, snap.state) {
+                                    buildList {
+                                        snap.state.lutKey?.let { add(it.uppercase()) }
+                                        if (snap.state.effectId != "none") add(snap.state.effectId.uppercase())
+                                        if (snap.state.layers.isNotEmpty()) add("${snap.state.layers.size}L")
+                                        if (!snap.state.border.isNone) add(snap.state.border.frameStyle.label.uppercase())
+                                    }.joinToString(" · ").ifBlank { "BASE" }
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .glassControl(shape = RoundedCornerShape(12.dp), tint = GlassTint.CONTROL)
+                                        .clickable(enabled = !isRenaming) { onRestore(snap) }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                ) {
+                                    if (isRenaming) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            BasicTextField(
+                                                value = renameText,
+                                                onValueChange = { renameText = it },
+                                                singleLine = true,
+                                                textStyle = MaterialTheme.typography.bodySmall.copy(
+                                                    color = FlowText,
+                                                    fontSize = 12.sp,
+                                                ),
+                                                cursorBrush = SolidColor(FlowCream),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(FlowElevated)
+                                                    .border(1.dp, FlowCream.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.save),
+                                                color = FlowCream,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .clickable {
+                                                        val trimmed = renameText.trim()
+                                                        if (trimmed.isNotEmpty()) onRename(snap, trimmed)
+                                                        renamingId = null
+                                                    }
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                            )
+                                            Text(
+                                                text = "✕",
+                                                color = FlowTextDim,
+                                                fontSize = 11.sp,
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .clickable { renamingId = null }
+                                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                            )
+                                        }
+                                    } else {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    text = snap.name,
+                                                    color = FlowText,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Spacer(Modifier.height(2.dp))
+                                                Text(
+                                                    text = summary,
+                                                    color = FlowTextDim,
+                                                    fontFamily = FlowMono,
+                                                    fontSize = 9.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            Text(
+                                                text = stringResource(R.string.v19_snapshot_rename),
+                                                color = FlowTextDim,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontSize = 8.sp,
+                                                letterSpacing = 0.5.sp,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .clickable {
+                                                        renamingId = snap.id
+                                                        renameText = snap.name
+                                                    }
+                                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                            )
+                                            Text(
+                                                text = "✕",
+                                                color = FlowTextDim,
+                                                fontSize = 11.sp,
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .clickable { onDelete(snap) }
+                                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImportRecipeDialog(
+    onPickFile: () -> Unit,
+    onImportCode: (String) -> Unit,
+    onDismiss: () -> Unit,
+    backdrop: Bitmap? = null,
+) {
+    var codeInput by remember { mutableStateOf("") }
+
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth(0.90f),
+            contentAlignment = Alignment.Center,
+        ) {
+            com.zyon.flow.ui.theme.FrostedPanel(
+                backdrop = backdrop,
+                shape = RoundedCornerShape(22.dp),
+                frost = com.zyon.flow.ui.theme.Frost.MEDIUM,
+                padding = PaddingValues(18.dp),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = stringResource(R.string.v19_recipe_import_title),
+                        color = FlowText,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontSize = 12.sp,
+                        letterSpacing = 1.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.v19_recipe_import_hint),
+                        color = FlowTextDim,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 10.sp,
+                    )
+                    Spacer(Modifier.height(12.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassControl(shape = RoundedCornerShape(12.dp), tint = GlassTint.ACTIVE)
+                            .clickable(onClick = onPickFile)
+                            .padding(vertical = 11.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.v19_recipe_import_file),
+                            color = FlowCream,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.8.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    androidx.compose.material3.OutlinedTextField(
+                        value = codeInput,
+                        onValueChange = { codeInput = it },
+                        maxLines = 4,
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.v19_recipe_code_placeholder),
+                                color = FlowTextDim,
+                                fontSize = 11.sp,
+                            )
+                        },
+                        colors = androidx.compose.material3.TextFieldDefaults.colors(
+                            focusedTextColor = FlowText,
+                            unfocusedTextColor = FlowText,
+                            focusedContainerColor = FlowElevated,
+                            unfocusedContainerColor = FlowElevated,
+                            focusedIndicatorColor = FlowCream,
+                            unfocusedIndicatorColor = FlowLine,
+                            cursorColor = FlowCream,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cancel),
+                            color = FlowTextDim,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onDismiss)
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        val canImport = codeInput.isNotBlank()
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (canImport) FlowCream else FlowElevated)
+                                .clickable(enabled = canImport) { onImportCode(codeInput) }
+                                .padding(horizontal = 16.dp, vertical = 9.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.v19_recipe_import_apply),
+                                color = if (canImport) FlowBlack else FlowTextDim,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShareRecipeDialog(
+    recipe: Recipe,
+    onExportFile: () -> Unit,
+    onCopyCode: () -> Unit,
+    onShowQr: () -> Unit,
+    onDismiss: () -> Unit,
+    backdrop: Bitmap? = null,
+) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth(0.88f),
+            contentAlignment = Alignment.Center,
+        ) {
+            com.zyon.flow.ui.theme.FrostedPanel(
+                backdrop = backdrop,
+                shape = RoundedCornerShape(22.dp),
+                frost = com.zyon.flow.ui.theme.Frost.MEDIUM,
+                padding = PaddingValues(18.dp),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.v19_recipe_share_title),
+                                color = FlowText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontSize = 12.sp,
+                                letterSpacing = 1.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "${recipe.name} · ${stringResource(R.string.v19_recipe_share_subtitle)}",
+                                color = FlowTextDim,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            text = "✕",
+                            color = FlowTextDim,
+                            fontSize = 14.sp,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(onClick = onDismiss)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+
+                    ShareOptionRow(
+                        title = stringResource(R.string.v19_recipe_export_file),
+                        subtitle = stringResource(R.string.v19_recipe_export_file_hint),
+                        badge = "FILE",
+                        onClick = onExportFile,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    ShareOptionRow(
+                        title = stringResource(R.string.v19_recipe_copy_code),
+                        subtitle = stringResource(R.string.v19_recipe_copy_code_hint),
+                        badge = "FLOW1",
+                        onClick = onCopyCode,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    ShareOptionRow(
+                        title = stringResource(R.string.v19_recipe_show_qr),
+                        subtitle = stringResource(R.string.v19_recipe_show_qr_hint),
+                        badge = "QR",
+                        onClick = onShowQr,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShareOptionRow(
+    title: String,
+    subtitle: String,
+    badge: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassControl(shape = RoundedCornerShape(14.dp), tint = GlassTint.CONTROL)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(FlowCream.copy(alpha = 0.14f))
+                .border(1.dp, FlowCream.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+        ) {
+            Text(
+                text = badge,
+                color = FlowCream,
+                fontFamily = FlowMono,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = FlowText,
+                style = MaterialTheme.typography.labelMedium,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                color = FlowTextDim,
+                style = MaterialTheme.typography.bodySmall,
+                fontSize = 10.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecipeQrDialog(
+    recipe: Recipe,
+    onExportFile: () -> Unit,
+    onCopyCode: () -> Unit,
+    onDismiss: () -> Unit,
+    backdrop: Bitmap? = null,
+) {
+    var qrState by remember(recipe.id) { mutableStateOf<Pair<Boolean, Bitmap?>>(false to null) }
+
+    LaunchedEffect(recipe) {
+        val bmp = withContext(Dispatchers.Default) {
+            val code = RecipeShare.encodeCompactCode(recipe)
+            val matrix = RecipeShare.generateQrMatrix(code)
+            matrix?.let { RecipeShare.renderQrBitmap(it, 512) }
+        }
+        qrState = true to bmp
+    }
+
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth(0.88f),
+            contentAlignment = Alignment.Center,
+        ) {
+            com.zyon.flow.ui.theme.FrostedPanel(
+                backdrop = backdrop,
+                shape = RoundedCornerShape(22.dp),
+                frost = com.zyon.flow.ui.theme.Frost.MEDIUM,
+                padding = PaddingValues(18.dp),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = stringResource(R.string.v19_recipe_qr_title),
+                        color = FlowText,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontSize = 12.sp,
+                        letterSpacing = 1.2.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = recipe.name,
+                        color = FlowCream,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(14.dp))
+
+                    val (loaded, bmp) = qrState
+                    if (!loaded) {
+                        Box(
+                            modifier = Modifier
+                                .size(220.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(FlowElevated),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("···", color = FlowTextDim, fontSize = 16.sp)
+                        }
+                    } else if (bmp != null) {
+                        val qrImg = remember(bmp) { bmp.asImageBitmap() }
+                        // Crisp white quiet-zone card with nearest-neighbour FilterQuality.None
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.78f)
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color.White)
+                                .padding(14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                bitmap = qrImg,
+                                contentDescription = recipe.name,
+                                contentScale = ContentScale.Fit,
+                                filterQuality = FilterQuality.None,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = stringResource(R.string.v19_recipe_qr_hint),
+                            color = FlowTextDim,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 10.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .glassControl(shape = RoundedCornerShape(14.dp), tint = GlassTint.CONTROL)
+                                .padding(16.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.v19_recipe_qr_too_large),
+                                color = FlowTextDim,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MiniChip(
+                                label = stringResource(R.string.v19_recipe_copy_code),
+                                enabled = true,
+                                active = true,
+                                onClick = onCopyCode,
+                            )
+                            MiniChip(
+                                label = stringResource(R.string.v19_recipe_export_file),
+                                enabled = true,
+                                onClick = onExportFile,
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        if (bmp != null) {
+                            Text(
+                                text = stringResource(R.string.v19_recipe_copy_code),
+                                color = FlowCream,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onCopyCode)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(FlowCream)
+                                .clickable(onClick = onDismiss)
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.v19_close),
+                                color = FlowBlack,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun IntensityRow(value: Float, onChange: (Float) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 2.dp),
+            .padding(horizontal = 16.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = stringResource(R.string.effects_intensity),
-            style = MaterialTheme.typography.labelSmall,
-            fontSize = 9.sp,
-            letterSpacing = 1.2.sp,
-            color = FlowTextDim,
-            modifier = Modifier.width(74.dp),
+            fontFamily = FlowMono,
+            fontSize = 10.sp,
+            letterSpacing = 1.sp,
+            color = FlowOutline,
+            modifier = Modifier.width(82.dp),
         )
         androidx.compose.material3.Slider(
             value = value,
@@ -2635,61 +4430,402 @@ private fun IntensityRow(value: Float, onChange: (Float) -> Unit) {
             valueRange = 0f..1f,
             colors = androidx.compose.material3.SliderDefaults.colors(
                 thumbColor = FlowCream,
-                activeTrackColor = FlowCream.copy(alpha = 0.85f),
-                inactiveTrackColor = FlowLine,
+                activeTrackColor = FlowPrimaryTrack,
+                inactiveTrackColor = FlowRaised,
             ),
             modifier = Modifier.weight(1f),
         )
         Text(
             text = "${(value * 100).toInt()}",
-            style = MaterialTheme.typography.labelSmall,
-            fontSize = 10.sp,
-            color = FlowCream,
+            fontFamily = FlowMono,
+            fontSize = 11.sp,
+            color = FlowText,
             textAlign = TextAlign.End,
             modifier = Modifier.width(30.dp),
         )
     }
 }
 
-// ---------------------------------------------------------------- mode bar
+// ---------------------------------------------------------------- top bar & dock chrome
 
 @Composable
-private fun ModeBar(
+private fun LiquidGlassScope.ZoomGlassPill(
+    zoomState: FloatState,
+    onCycleZoom: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val zoomed by remember { derivedStateOf { zoomState.floatValue > 1.02f } }
+    val zoomLabel by remember {
+        derivedStateOf {
+            val z = zoomState.floatValue
+            when {
+                z <= 1.02f -> "1x"
+                kotlin.math.abs(z - kotlin.math.round(z)) < 0.05f -> "${kotlin.math.round(z).toInt()}x"
+                else -> String.format(java.util.Locale.US, "%.1fx", z)
+            }
+        }
+    }
+    LiquidGlassPill(
+        onClick = onCycleZoom,
+        active = zoomed,
+        height = 32.dp,
+        tint = if (zoomed) {
+            FlowLiquidGlassDefaults.ActiveControlTint
+        } else {
+            FlowLiquidGlassDefaults.ControlTint
+        },
+        appearance = FlowLiquidGlassDefaults.EditorChromeAppearance,
+        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 4.dp),
+        modifier = modifier,
+    ) {
+        Text(
+            text = zoomLabel,
+            color = if (zoomed) FlowCream else FlowText,
+            fontFamily = FlowMono,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+@Composable
+private fun LiquidGlassScope.EditorTopChrome(
+    canUndo: Boolean,
+    canRedo: Boolean,
+    hasPhoto: Boolean,
+    compareMode: Boolean,
+    layersActive: Boolean,
+    hasLayers: Boolean,
+    hasSnapshots: Boolean,
+    canExport: Boolean,
+    leftGroup: LiquidGlassGroup,
+    rightGroup: LiquidGlassGroup,
+    onBack: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onToggleCompare: () -> Unit,
+    onToggleLayers: () -> Unit,
+    onOpenSnapshots: () -> Unit,
+    onShare: () -> Unit,
+    onExport: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        LiquidGlassIconButton(
+            onClick = onBack,
+            size = 40.dp,
+            tint = FlowLiquidGlassDefaults.ControlTint,
+            group = leftGroup,
+            appearance = FlowLiquidGlassDefaults.EditorChromeAppearance,
+        ) {
+            CloseGlyph(tint = FlowText)
+        }
+
+        LiquidGlassBar(
+            height = 40.dp,
+            cornerRadius = 20.dp,
+            tint = FlowLiquidGlassDefaults.ControlTint,
+            group = leftGroup,
+            appearance = FlowLiquidGlassDefaults.EditorChromeAppearance,
+            contentPadding = PaddingValues(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+        ) {
+            TopBarUtilityAction(
+                enabled = canUndo,
+                active = false,
+                onClick = onUndo,
+            ) {
+                Text(
+                    text = "↶",
+                    color = if (canUndo) FlowText else FlowOutline.copy(alpha = 0.42f),
+                    fontSize = 15.sp,
+                )
+            }
+            TopBarUtilityAction(
+                enabled = canRedo,
+                active = false,
+                onClick = onRedo,
+            ) {
+                Text(
+                    text = "↷",
+                    color = if (canRedo) FlowText else FlowOutline.copy(alpha = 0.42f),
+                    fontSize = 15.sp,
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 2.dp)
+                    .width(1.dp)
+                    .height(16.dp)
+                    .background(FlowGlassRimTop.copy(alpha = 0.16f)),
+            )
+
+            TopBarUtilityAction(
+                enabled = hasPhoto,
+                active = compareMode,
+                onClick = onToggleCompare,
+            ) {
+                CompareGlyph(
+                    tint = when {
+                        !hasPhoto -> FlowOutline.copy(alpha = 0.42f)
+                        compareMode -> FlowCream
+                        else -> FlowText
+                    },
+                )
+            }
+
+            TopBarUtilityAction(
+                enabled = hasPhoto,
+                active = layersActive,
+                hasBadge = hasLayers,
+                onClick = onToggleLayers,
+            ) {
+                LayersGlyph(
+                    tint = when {
+                        !hasPhoto -> FlowOutline.copy(alpha = 0.42f)
+                        layersActive -> FlowCream
+                        else -> FlowText
+                    },
+                )
+            }
+
+            TopBarUtilityAction(
+                enabled = hasPhoto,
+                active = false,
+                hasBadge = hasSnapshots,
+                onClick = onOpenSnapshots,
+            ) {
+                SnapshotsGlyph(
+                    tint = if (hasPhoto) FlowText else FlowOutline.copy(alpha = 0.42f),
+                )
+            }
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        LiquidGlassIconButton(
+            onClick = onShare,
+            enabled = canExport,
+            size = 40.dp,
+            tint = FlowLiquidGlassDefaults.ControlTint,
+            group = rightGroup,
+            appearance = FlowLiquidGlassDefaults.EditorChromeAppearance,
+        ) {
+            ShareGlyph(
+                tint = if (canExport) FlowText else FlowOutline.copy(alpha = 0.45f),
+            )
+        }
+
+        LiquidGlassPill(
+            onClick = onExport,
+            enabled = canExport,
+            active = canExport,
+            height = 40.dp,
+            tint = FlowLiquidGlassDefaults.PrimaryActionTint,
+            group = rightGroup,
+            appearance = FlowLiquidGlassDefaults.EditorChromeAppearance,
+            contentPadding = PaddingValues(horizontal = 15.dp, vertical = 8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.save),
+                color = if (canExport) FlowCream else FlowOutline,
+                style = MaterialTheme.typography.labelLarge,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiquidGlassScope.EditorBottomDock(
     selected: Int,
+    trayExpanded: Boolean,
     activeModes: Set<Int>,
     splitActive: Boolean,
+    group: LiquidGlassGroup,
     onSelect: (Int) -> Unit,
     onToggleSplit: () -> Unit,
     onImport: () -> Unit,
+    onToggleTray: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val chevronRotation = animateFloatAsState(
+        targetValue = if (trayExpanded) 0f else 180f,
+        animationSpec = LiquidMotion.IndicatorSpring,
+        label = "trayChevron",
+    )
+
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(62.dp)
-            .glass(
-                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-                tint = GlassTint.PANEL,
-                elevation = 10.dp,
-            )
-            .horizontalScroll(rememberScrollState()),
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Spacer(Modifier.width(6.dp))
-        ModeItem(stringResource(R.string.mode_cubes), selected == 0, 0 in activeModes, { CubeGlyph(if (selected == 0) FlowCream else FlowTextDim) }) { onSelect(0) }
-        ModeItem(stringResource(R.string.mode_effects), selected == 1, 1 in activeModes, { SparkGlyph(if (selected == 1) FlowCream else FlowTextDim) }) { onSelect(1) }
-        ModeItem(stringResource(R.string.mode_adjust), selected == 2, 2 in activeModes, { SlidersGlyph(if (selected == 2) FlowCream else FlowTextDim) }) { onSelect(2) }
-        ModeItem(stringResource(R.string.mode_curves), selected == 3, 3 in activeModes, { CurveGlyph(if (selected == 3) FlowCream else FlowTextDim) }) { onSelect(3) }
-        ModeItem(stringResource(R.string.mode_hsl), selected == 4, 4 in activeModes, { HslGlyph(if (selected == 4) FlowCream else FlowTextDim) }) { onSelect(4) }
-        ModeItem(stringResource(R.string.mode_text), selected == 5, 5 in activeModes, { TextGlyph(if (selected == 5) FlowCream else FlowTextDim) }) { onSelect(5) }
-        ModeItem(stringResource(R.string.mode_sticker), selected == 6, 6 in activeModes, { StickerGlyph(if (selected == 6) FlowCream else FlowTextDim) }) { onSelect(6) }
-        ModeItem(stringResource(R.string.mode_layers), selected == 7, 7 in activeModes, { LayersGlyph(if (selected == 7) FlowCream else FlowTextDim) }) { onSelect(7) }
-        ModeItem(stringResource(R.string.mode_crop), selected == 8, 8 in activeModes, { CropGlyph(if (selected == 8) FlowCream else FlowTextDim) }) { onSelect(8) }
-        ModeItem(stringResource(R.string.mode_border), selected == 9, 9 in activeModes, { BorderGlyph(if (selected == 9) FlowCream else FlowTextDim) }) { onSelect(9) }
-        ModeItem(stringResource(R.string.mode_recipe), selected == 10, false, { StarGlyph(if (selected == 10) FlowCream else FlowTextDim) }) { onSelect(10) }
-        ModeItem(stringResource(R.string.mode_split), splitActive, splitActive, { SplitGlyph(if (splitActive) FlowCream else FlowTextDim) }) { onToggleSplit() }
-        ModeItem(stringResource(R.string.mode_import), false, false, { PlusGlyph2(FlowTextDim) }) { onImport() }
-        Spacer(Modifier.width(4.dp))
+        ModeBar(
+            selected = selected,
+            trayExpanded = trayExpanded,
+            activeModes = activeModes,
+            splitActive = splitActive,
+            group = group,
+            onSelect = onSelect,
+            onToggleSplit = onToggleSplit,
+            onImport = onImport,
+            modifier = Modifier.weight(1f),
+        )
+
+        LiquidGlassIconButton(
+            onClick = onToggleTray,
+            size = 50.dp,
+            active = !trayExpanded,
+            tint = if (!trayExpanded) {
+                FlowLiquidGlassDefaults.ActiveControlTint
+            } else {
+                FlowLiquidGlassDefaults.DockTint
+            },
+            group = group,
+            appearance = FlowLiquidGlassDefaults.EditorChromeAppearance,
+        ) {
+            ChevronGlyph(
+                tint = if (!trayExpanded) FlowCream else FlowText,
+                modifier = Modifier.graphicsLayer { rotationZ = chevronRotation.value },
+            )
+        }
+    }
+}
+
+private val TopBarActiveRimBrush = Brush.verticalGradient(
+    listOf(
+        FlowGlassRimTop.copy(alpha = 0.42f),
+        FlowGlassRimBottom.copy(alpha = 0.14f),
+    ),
+)
+
+private val ModePillShape = RoundedCornerShape(18.dp)
+
+private val ModeExpandedRimBrush = Brush.verticalGradient(
+    listOf(
+        FlowGlassRimTop.copy(alpha = 0.44f),
+        FlowGlassRimBottom.copy(alpha = 0.16f),
+    ),
+)
+
+private val ModeCollapsedRimBrush = Brush.verticalGradient(
+    listOf(
+        FlowGlassRimTop.copy(alpha = 0.24f),
+        FlowGlassRimBottom.copy(alpha = 0.08f),
+    ),
+)
+
+@Composable
+private fun TopBarUtilityAction(
+    enabled: Boolean,
+    active: Boolean,
+    hasBadge: Boolean = false,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val press = rememberLiquidPressState(interactionSource, maxScale = 0.90f, maxRimBoost = 0.25f)
+    val activeBg by animateColorAsState(
+        targetValue = if (active) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+        animationSpec = LiquidMotion.expandSpec(),
+        label = "topBarUtilityBg",
+    )
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .graphicsLayer {
+                scaleX = if (enabled) press.scale else 1f
+                scaleY = if (enabled) press.scale else 1f
+            }
+            .clip(CircleShape)
+            .background(activeBg)
+            .then(
+                if (active) {
+                    Modifier.border(
+                        width = 0.8.dp,
+                        brush = TopBarActiveRimBrush,
+                        shape = CircleShape,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+        if (hasBadge) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 5.dp, end = 5.dp)
+                    .size(4.5.dp)
+                    .clip(CircleShape)
+                    .background(FlowCream),
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- mode bar
+
+@Composable
+private fun LiquidGlassScope.ModeBar(
+    selected: Int,
+    trayExpanded: Boolean,
+    activeModes: Set<Int>,
+    splitActive: Boolean,
+    group: LiquidGlassGroup,
+    onSelect: (Int) -> Unit,
+    onToggleSplit: () -> Unit,
+    onImport: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LiquidGlassBar(
+        modifier = modifier,
+        height = 56.dp,
+        cornerRadius = 28.dp,
+        tint = FlowLiquidGlassDefaults.DockTint,
+        group = group,
+        appearance = FlowLiquidGlassDefaults.EditorChromeAppearance,
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.Start,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Spacer(Modifier.width(4.dp))
+            ModeItem(stringResource(R.string.mode_cubes), selected == 0, trayExpanded, 0 in activeModes, { CubeGlyph(if (selected == 0) FlowCream else FlowTextDim) }) { onSelect(0) }
+            ModeItem(stringResource(R.string.mode_effects), selected == 1, trayExpanded, 1 in activeModes, { SparkGlyph(if (selected == 1) FlowCream else FlowTextDim) }) { onSelect(1) }
+            ModeItem(stringResource(R.string.mode_adjust), selected == 2, trayExpanded, 2 in activeModes, { SlidersGlyph(if (selected == 2) FlowCream else FlowTextDim) }) { onSelect(2) }
+            ModeItem(stringResource(R.string.mode_curves), selected == 3, trayExpanded, 3 in activeModes, { CurveGlyph(if (selected == 3) FlowCream else FlowTextDim) }) { onSelect(3) }
+            ModeItem(stringResource(R.string.mode_hsl), selected == 4, trayExpanded, 4 in activeModes, { HslGlyph(if (selected == 4) FlowCream else FlowTextDim) }) { onSelect(4) }
+            ModeItem(stringResource(R.string.mode_text), selected == 5, trayExpanded, 5 in activeModes, { TextGlyph(if (selected == 5) FlowCream else FlowTextDim) }) { onSelect(5) }
+            ModeItem(stringResource(R.string.mode_sticker), selected == 6, trayExpanded, 6 in activeModes, { StickerGlyph(if (selected == 6) FlowCream else FlowTextDim) }) { onSelect(6) }
+            ModeItem(stringResource(R.string.mode_layers), selected == 7, trayExpanded, 7 in activeModes, { LayersGlyph(if (selected == 7) FlowCream else FlowTextDim) }) { onSelect(7) }
+            ModeItem(stringResource(R.string.mode_crop), selected == 8, trayExpanded, 8 in activeModes, { CropGlyph(if (selected == 8) FlowCream else FlowTextDim) }) { onSelect(8) }
+            ModeItem(stringResource(R.string.mode_border), selected == 9, trayExpanded, 9 in activeModes, { BorderGlyph(if (selected == 9) FlowCream else FlowTextDim) }) { onSelect(9) }
+            ModeItem(stringResource(R.string.mode_recipe), selected == 10, trayExpanded, false, { StarGlyph(if (selected == 10) FlowCream else FlowTextDim) }) { onSelect(10) }
+            ModeItem(stringResource(R.string.mode_split), splitActive, true, splitActive, { SplitGlyph(if (splitActive) FlowCream else FlowTextDim) }) { onToggleSplit() }
+            ModeItem(stringResource(R.string.mode_import), false, false, false, { PlusGlyph2(FlowTextDim) }) { onImport() }
+            Spacer(Modifier.width(4.dp))
+        }
     }
 }
 
@@ -2697,29 +4833,67 @@ private fun ModeBar(
 private fun ModeItem(
     label: String,
     active: Boolean,
+    trayExpanded: Boolean,
     hasEdits: Boolean = false,
     icon: @Composable () -> Unit,
     onClick: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val press = rememberLiquidPressState(interactionSource, maxScale = 0.92f, maxRimBoost = 0.25f)
+    val lensAlpha by animateFloatAsState(
+        targetValue = when {
+            active && trayExpanded -> 0.16f
+            active -> 0.09f
+            else -> 0f
+        },
+        animationSpec = LiquidMotion.IndicatorSpring,
+        label = "modeLensAlpha",
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (active) FlowCream else FlowTextDim,
+        animationSpec = LiquidMotion.expandSpec(),
+        label = "modeLabelColor",
+    )
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 5.dp),
+            .graphicsLayer {
+                scaleX = press.scale
+                scaleY = press.scale
+            }
+            .clip(ModePillShape)
+            .background(Color.White.copy(alpha = lensAlpha))
+            .then(
+                if (active) {
+                    Modifier.border(
+                        width = 0.8.dp,
+                        brush = if (trayExpanded) ModeExpandedRimBrush else ModeCollapsedRimBrush,
+                        shape = ModePillShape,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 9.dp, vertical = 4.dp),
     ) {
-        Box(modifier = Modifier.size(20.dp), contentAlignment = Alignment.Center) { icon() }
-        Spacer(Modifier.height(3.dp))
+        Box(modifier = Modifier.size(18.dp), contentAlignment = Alignment.Center) { icon() }
+        Spacer(Modifier.height(2.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontSize = 8.sp,
             letterSpacing = 0.3.sp,
-            color = if (active) FlowCream else FlowTextDim,
+            color = labelColor,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
         )
         Box(
-            modifier = Modifier.height(6.dp),
+            modifier = Modifier.height(5.dp),
             contentAlignment = Alignment.BottomCenter,
         ) {
             if (hasEdits) {
@@ -2806,30 +4980,33 @@ private fun CropGlyph(tint: Color) {
 
 @Composable
 private fun StarGlyph(tint: Color) {
-    androidx.compose.foundation.Canvas(Modifier.size(18.dp)) {
-        val s = size.minDimension
-        val path = androidx.compose.ui.graphics.Path().apply {
-            moveTo(s * 0.5f, s * 0.1f)
-            lineTo(s * 0.61f, s * 0.39f)
-            lineTo(s * 0.92f, s * 0.39f)
-            lineTo(s * 0.67f, s * 0.58f)
-            lineTo(s * 0.76f, s * 0.88f)
-            lineTo(s * 0.5f, s * 0.7f)
-            lineTo(s * 0.24f, s * 0.88f)
-            lineTo(s * 0.33f, s * 0.58f)
-            lineTo(s * 0.08f, s * 0.39f)
-            lineTo(s * 0.39f, s * 0.39f)
-            close()
-        }
-        drawPath(
-            path = path,
-            color = tint,
-            style = androidx.compose.ui.graphics.drawscope.Stroke(
-                width = s * 0.09f,
-                join = androidx.compose.ui.graphics.StrokeJoin.Round,
-            ),
-        )
-    }
+    Box(
+        Modifier
+            .size(18.dp)
+            .drawWithCache {
+                val s = size.minDimension
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(s * 0.5f, s * 0.1f)
+                    lineTo(s * 0.61f, s * 0.39f)
+                    lineTo(s * 0.92f, s * 0.39f)
+                    lineTo(s * 0.67f, s * 0.58f)
+                    lineTo(s * 0.76f, s * 0.88f)
+                    lineTo(s * 0.5f, s * 0.7f)
+                    lineTo(s * 0.24f, s * 0.88f)
+                    lineTo(s * 0.33f, s * 0.58f)
+                    lineTo(s * 0.08f, s * 0.39f)
+                    lineTo(s * 0.39f, s * 0.39f)
+                    close()
+                }
+                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = s * 0.09f,
+                    join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                )
+                onDrawBehind {
+                    drawPath(path = path, color = tint, style = stroke)
+                }
+            },
+    )
 }
 
 @Composable
@@ -2851,22 +5028,101 @@ private fun PlusGlyph2(tint: Color) {
 }
 
 @Composable
-private fun Pill(text: String, modifier: Modifier = Modifier, filled: Boolean) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (filled) FlowCream else FlowBlack.copy(alpha = 0.7f))
-            .padding(horizontal = 11.dp, vertical = 5.dp),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            fontSize = 9.sp,
-            letterSpacing = 1.2.sp,
-            color = if (filled) FlowBlack else FlowText,
-            fontWeight = FontWeight.SemiBold,
+private fun CompareGlyph(tint: Color) {
+    androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
+        val s = size.minDimension
+        val w = s * 0.095f
+        drawRect(
+            color = tint,
+            topLeft = androidx.compose.ui.geometry.Offset(s * 0.12f, s * 0.18f),
+            size = androidx.compose.ui.geometry.Size(s * 0.76f, s * 0.64f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = w),
+        )
+        drawRect(
+            color = tint.copy(alpha = 0.28f),
+            topLeft = androidx.compose.ui.geometry.Offset(s * 0.12f, s * 0.18f),
+            size = androidx.compose.ui.geometry.Size(s * 0.38f, s * 0.64f),
+        )
+        drawLine(
+            tint,
+            androidx.compose.ui.geometry.Offset(s * 0.50f, s * 0.08f),
+            androidx.compose.ui.geometry.Offset(s * 0.50f, s * 0.92f),
+            strokeWidth = w * 1.1f,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
         )
     }
+}
+
+@Composable
+private fun ShareGlyph(tint: Color) {
+    Box(
+        Modifier
+            .size(15.dp)
+            .drawWithCache {
+                val s = size.minDimension
+                val w = s * 0.105f
+                val tray = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(s * 0.14f, s * 0.56f)
+                    lineTo(s * 0.14f, s * 0.86f)
+                    lineTo(s * 0.86f, s * 0.86f)
+                    lineTo(s * 0.86f, s * 0.56f)
+                }
+                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = w,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                )
+                onDrawBehind {
+                    drawPath(tray, tint, style = stroke)
+                    drawLine(
+                        tint,
+                        androidx.compose.ui.geometry.Offset(s * 0.50f, s * 0.66f),
+                        androidx.compose.ui.geometry.Offset(s * 0.50f, s * 0.14f),
+                        strokeWidth = w,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    )
+                    drawLine(
+                        tint,
+                        androidx.compose.ui.geometry.Offset(s * 0.50f, s * 0.14f),
+                        androidx.compose.ui.geometry.Offset(s * 0.28f, s * 0.36f),
+                        strokeWidth = w,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    )
+                    drawLine(
+                        tint,
+                        androidx.compose.ui.geometry.Offset(s * 0.50f, s * 0.14f),
+                        androidx.compose.ui.geometry.Offset(s * 0.72f, s * 0.36f),
+                        strokeWidth = w,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    )
+                }
+            },
+    )
+}
+
+@Composable
+private fun ChevronGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(16.dp)
+            .drawWithCache {
+                val s = size.minDimension
+                val w = s * 0.11f
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(s * 0.20f, s * 0.36f)
+                    lineTo(s * 0.50f, s * 0.68f)
+                    lineTo(s * 0.80f, s * 0.36f)
+                }
+                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = w,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                )
+                onDrawBehind {
+                    drawPath(p, tint, style = stroke)
+                }
+            },
+    )
 }
 
 // ---------------------------------------------------------------- panels
@@ -2879,6 +5135,8 @@ private fun MiniChip(
     active: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val press = rememberLiquidPressState(interactionSource, maxScale = 0.94f)
     val tint = when {
         active -> GlassTint.ACTIVE
         enabled -> GlassTint.CONTROL
@@ -2886,12 +5144,21 @@ private fun MiniChip(
     }
     Box(
         modifier = Modifier
+            .graphicsLayer {
+                scaleX = if (enabled) press.scale else 1f
+                scaleY = if (enabled) press.scale else 1f
+            }
             .glassControl(
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(999.dp),
                 tint = tint,
             )
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            )
+            .padding(horizontal = 11.dp, vertical = 6.dp),
     ) {
         Text(
             text = label,
@@ -2926,6 +5193,7 @@ private fun AdjustPanel(
     onAutoTone: () -> Unit,
     onCompare: () -> Unit,
     onReset: () -> Unit,
+    previewBitmap: Bitmap? = null,
 ) {
     val canReset = !adjust.isNeutral() || (colorGrading != null && !colorGrading.isIdentity)
     Column(
@@ -2935,10 +5203,11 @@ private fun AdjustPanel(
             .verticalScroll(rememberScrollState())
             .padding(top = 6.dp, bottom = 4.dp),
     ) {
-        Histogram(
+        ScopeHistogramCard(
             bins = bins,
-            rgb = rgb,
             clipping = clipping,
+            rgb = rgb,
+            previewBitmap = previewBitmap,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
         )
         Row(
@@ -2967,11 +5236,19 @@ private fun AdjustPanel(
             MiniChip(stringResource(R.string.adjust_reset), enabled = canReset, onClick = onReset)
         }
 
-        if (showWheels && colorGrading != null) {
-            ColorWheelsPanel(
-                grading = colorGrading,
-                onChange = onColorGradingChange,
-            )
+        AnimatedVisibility(
+            visible = showWheels && colorGrading != null,
+            enter = expandVertically(LiquidMotion.expandSpec()) +
+                fadeIn(tween(LiquidMotion.FastFadeDurationMs)),
+            exit = shrinkVertically(LiquidMotion.collapseSpec()) +
+                fadeOut(tween(130)),
+        ) {
+            if (colorGrading != null) {
+                ColorWheelsPanel(
+                    grading = colorGrading,
+                    onChange = onColorGradingChange,
+                )
+            }
         }
 
         AdjustRow(stringResource(R.string.adj_exposure), adjust.exposure) { onChange(adjust.copy(exposure = it)) }
@@ -2988,6 +5265,7 @@ private fun AdjustPanel(
         UnitAdjustRow(stringResource(R.string.adj_fade), adjust.fade) { onChange(adjust.copy(fade = it)) }
         UnitAdjustRow(stringResource(R.string.adj_vignette), adjust.vignette) { onChange(adjust.copy(vignette = it)) }
         UnitAdjustRow(stringResource(R.string.adj_grain), adjust.grain) { onChange(adjust.copy(grain = it)) }
+        AnalogGrainSliders(adjust = adjust, onChange = onChange)
         UnitAdjustRow(stringResource(R.string.adj_sharpen), adjust.sharpen) { onChange(adjust.copy(sharpen = it)) }
         UnitAdjustRow(stringResource(R.string.adj_sharpen_mask), adjust.sharpenMask) { onChange(adjust.copy(sharpenMask = it)) }
         UnitAdjustRow(stringResource(R.string.adj_denoise_luma), adjust.denoiseLuma) { onChange(adjust.copy(denoiseLuma = it)) }
@@ -3028,6 +5306,36 @@ private fun SparkGlyph(tint: Color) {
 }
 
 
+/** Compute the rendered image bounds in canvas coordinates (ContentScale.Fit + zoom/pan). */
+private fun computeImageRect(
+    canvasSize: androidx.compose.ui.unit.IntSize,
+    bitmap: Bitmap?,
+    zoom: Float = 1f,
+    panX: Float = 0f,
+    panY: Float = 0f,
+): androidx.compose.ui.geometry.Rect {
+    if (bitmap == null || canvasSize.width <= 0 || canvasSize.height <= 0 ||
+        bitmap.width <= 0 || bitmap.height <= 0
+    ) {
+        return androidx.compose.ui.geometry.Rect.Zero
+    }
+    val z = zoom.coerceAtLeast(0.01f)
+    val baseScale = minOf(
+        canvasSize.width.toFloat() / bitmap.width,
+        canvasSize.height.toFloat() / bitmap.height,
+    )
+    val dw = bitmap.width * baseScale * z
+    val dh = bitmap.height * baseScale * z
+    val cx = canvasSize.width / 2f + panX
+    val cy = canvasSize.height / 2f + panY
+    return androidx.compose.ui.geometry.Rect(
+        left = cx - dw / 2f,
+        top = cy - dh / 2f,
+        right = cx + dw / 2f,
+        bottom = cy + dh / 2f,
+    )
+}
+
 /** Map a touch point (ContentScale.Fit + canvas zoom/pan) to normalised image coordinates. */
 private fun deviceToImage(
     pos: Offset,
@@ -3060,21 +5368,25 @@ private fun deviceToImage(
 
 @Composable
 private fun CurveGlyph(tint: Color) {
-    androidx.compose.foundation.Canvas(Modifier.size(18.dp)) {
-        val s = size.minDimension
-        val w = s * 0.09f
-        val p = androidx.compose.ui.graphics.Path().apply {
-            moveTo(s * 0.1f, s * 0.9f)
-            cubicTo(s * 0.35f, s * 0.9f, s * 0.4f, s * 0.1f, s * 0.9f, s * 0.1f)
-        }
-        drawPath(
-            p, tint,
-            style = androidx.compose.ui.graphics.drawscope.Stroke(
-                width = w,
-                cap = androidx.compose.ui.graphics.StrokeCap.Round,
-            ),
-        )
-    }
+    Box(
+        Modifier
+            .size(18.dp)
+            .drawWithCache {
+                val s = size.minDimension
+                val w = s * 0.09f
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(s * 0.1f, s * 0.9f)
+                    cubicTo(s * 0.35f, s * 0.9f, s * 0.4f, s * 0.1f, s * 0.9f, s * 0.1f)
+                }
+                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = w,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                )
+                onDrawBehind {
+                    drawPath(p, tint, style = stroke)
+                }
+            },
+    )
 }
 
 @Composable
@@ -3097,6 +5409,11 @@ private fun BorderGlyph(tint: Color) {
     }
 }
 
+private val HSL_GLYPH_COLORS = arrayOf(
+    Color(0xFFE04B4B), Color(0xFFE08A3C), Color(0xFFD9C43C), Color(0xFF4CAF50),
+    Color(0xFF3CB8C0), Color(0xFF4A7BD0), Color(0xFF8E5BD0), Color(0xFFD050A8),
+)
+
 @Composable
 private fun HslGlyph(tint: Color) {
     androidx.compose.foundation.Canvas(Modifier.size(18.dp)) {
@@ -3104,19 +5421,18 @@ private fun HslGlyph(tint: Color) {
         val cx = s / 2f
         val cy = s / 2f
         val r = s * 0.36f
-        val cols = intArrayOf(
-            0xFFE04B4B.toInt(), 0xFFE08A3C.toInt(), 0xFFD9C43C.toInt(), 0xFF4CAF50.toInt(),
-            0xFF3CB8C0.toInt(), 0xFF4A7BD0.toInt(), 0xFF8E5BD0.toInt(), 0xFFD050A8.toInt(),
-        )
-        cols.forEachIndexed { i, c ->
-            val a0 = (i / cols.size.toFloat()) * 360f
+        val topLeft = androidx.compose.ui.geometry.Offset(cx - r, cy - r)
+        val arcSize = androidx.compose.ui.geometry.Size(r * 2, r * 2)
+        val sweep = 360f / HSL_GLYPH_COLORS.size + 2f
+        for (i in HSL_GLYPH_COLORS.indices) {
+            val a0 = (i / HSL_GLYPH_COLORS.size.toFloat()) * 360f
             drawArc(
-                color = Color(c),
+                color = HSL_GLYPH_COLORS[i],
                 startAngle = a0,
-                sweepAngle = 360f / cols.size + 2f,
+                sweepAngle = sweep,
                 useCenter = true,
-                topLeft = androidx.compose.ui.geometry.Offset(cx - r, cy - r),
-                size = androidx.compose.ui.geometry.Size(r * 2, r * 2),
+                topLeft = topLeft,
+                size = arcSize,
             )
         }
         drawCircle(
@@ -3218,30 +5534,34 @@ private fun LayersGlyph(tint: Color) {
 
 @Composable
 private fun StickerGlyph(tint: Color) {
-    androidx.compose.foundation.Canvas(Modifier.size(18.dp)) {
-        val s = size.minDimension
-        val w = s * 0.075f
-        val path = androidx.compose.ui.graphics.Path().apply {
-            moveTo(s * 0.5f, s * 0.1f)
-            lineTo(s * 0.6f, s * 0.4f)
-            lineTo(s * 0.9f, s * 0.4f)
-            lineTo(s * 0.65f, s * 0.58f)
-            lineTo(s * 0.74f, s * 0.9f)
-            lineTo(s * 0.5f, s * 0.7f)
-            lineTo(s * 0.26f, s * 0.9f)
-            lineTo(s * 0.35f, s * 0.58f)
-            lineTo(s * 0.1f, s * 0.4f)
-            lineTo(s * 0.4f, s * 0.4f)
-            close()
-        }
-        drawPath(
-            path, tint,
-            style = androidx.compose.ui.graphics.drawscope.Stroke(
-                width = w,
-                join = androidx.compose.ui.graphics.StrokeJoin.Round,
-            ),
-        )
-    }
+    Box(
+        Modifier
+            .size(18.dp)
+            .drawWithCache {
+                val s = size.minDimension
+                val w = s * 0.075f
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(s * 0.5f, s * 0.1f)
+                    lineTo(s * 0.6f, s * 0.4f)
+                    lineTo(s * 0.9f, s * 0.4f)
+                    lineTo(s * 0.65f, s * 0.58f)
+                    lineTo(s * 0.74f, s * 0.9f)
+                    lineTo(s * 0.5f, s * 0.7f)
+                    lineTo(s * 0.26f, s * 0.9f)
+                    lineTo(s * 0.35f, s * 0.58f)
+                    lineTo(s * 0.1f, s * 0.4f)
+                    lineTo(s * 0.4f, s * 0.4f)
+                    close()
+                }
+                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = w,
+                    join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                )
+                onDrawBehind {
+                    drawPath(path, tint, style = stroke)
+                }
+            },
+    )
 }
 
 private sealed class OverlayDragTarget {
@@ -3346,9 +5666,9 @@ private fun OverlayHandles(
     selectedLayerId: Long?,
     canvasSize: androidx.compose.ui.unit.IntSize,
     bitmap: Bitmap?,
-    zoom: Float = 1f,
-    panX: Float = 0f,
-    panY: Float = 0f,
+    zoomState: FloatState,
+    panXState: FloatState,
+    panYState: FloatState,
 ) {
     if (bitmap == null || canvasSize.width == 0 || bitmap.width == 0 || bitmap.height == 0) return
     val scale = minOf(
@@ -3363,13 +5683,17 @@ private fun OverlayHandles(
     androidx.compose.foundation.Canvas(
         Modifier
             .fillMaxSize()
-            .graphicsLayer(
-                scaleX = zoom,
-                scaleY = zoom,
-                translationX = panX,
-                translationY = panY,
-            ),
+            .graphicsLayer {
+                val z = zoomState.floatValue
+                scaleX = z
+                scaleY = z
+                translationX = panXState.floatValue
+                translationY = panYState.floatValue
+            },
     ) {
+        val selStroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f)
+        val idleStroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f)
+        val shadowStroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 1f)
         fun marker(x: Float, y: Float, selected: Boolean) {
             val cx = ox + x * dw
             val cy = oy + y * dh
@@ -3378,20 +5702,20 @@ private fun OverlayHandles(
                 color = if (selected) FlowCream else FlowCream.copy(alpha = 0.45f),
                 radius = r,
                 center = Offset(cx, cy),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (selected) 3f else 2f),
+                style = if (selected) selStroke else idleStroke,
             )
             drawCircle(
                 color = Color.Black.copy(alpha = 0.35f),
                 radius = r + 1.5f,
                 center = Offset(cx, cy),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1f),
+                style = shadowStroke,
             )
         }
-        overlays.texts.filter { !it.isBlank() }.forEach {
-            marker(it.x, it.y, selectedLayerId == null && it.id == selectedTextId)
+        overlays.texts.forEach {
+            if (!it.isBlank()) marker(it.x, it.y, selectedLayerId == null && it.id == selectedTextId)
         }
-        overlays.stickers.filter { it.visible }.forEach {
-            marker(it.x, it.y, false)
+        overlays.stickers.forEach {
+            if (it.visible) marker(it.x, it.y, false)
         }
         layers.forEach { layer ->
             if (!layer.visible || layer.locked) return@forEach

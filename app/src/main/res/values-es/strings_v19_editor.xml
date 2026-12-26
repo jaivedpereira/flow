@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- per-layer masks & brush erase -->
+    <string name="v19_layer_mask_banner">Máscara de capa: %1$s</string>
+    <string name="v19_layer_mask_done">LISTO</string>
+    <string name="v19_layer_mask_cleared">Máscara de capa borrada</string>
+    <string name="v19_brush_paint">PINTAR</string>
+    <string name="v19_brush_erase">BORRAR</string>
+
+    <!-- snapshots / versions -->
+    <string name="v19_snapshots_title">VERSIONES</string>
+    <string name="v19_snapshots_subtitle">Guarda y alterna versiones no destructivas</string>
+    <string name="v19_snapshot_default_name">Versión %1$d</string>
+    <string name="v19_snapshot_name_hint">Nombre de la versión</string>
+    <string name="v19_snapshot_save">GUARDAR</string>
+    <string name="v19_snapshot_saved">Guardado %1$s</string>
+    <string name="v19_snapshot_restored">Restaurado %1$s</string>
+    <string name="v19_snapshot_renamed">Renombrado a %1$s</string>
+    <string name="v19_snapshot_deleted">Versión eliminada</string>
+    <string name="v19_snapshot_rename">RENOMBRAR</string>
+    <string name="v19_snapshot_empty">Sin versiones aún. Guarda el ajuste actual para comparar A/B/C.</string>
+
+    <!-- LUT contact sheet -->
+    <string name="v19_cubes_compare">COMPARAR</string>
+
+    <!-- offline recipe sharing & QR -->
+    <string name="v19_recipe_import_title">IMPORTAR RECETA</string>
+    <string name="v19_recipe_import_hint">Abre un archivo .flowrecipe o pega un código FLOW1:</string>
+    <string name="v19_recipe_import_file">ABRIR ARCHIVO .FLOWRECIPE</string>
+    <string name="v19_recipe_code_placeholder">Pega código FLOW1: o JSON</string>
+    <string name="v19_recipe_import_apply">IMPORTAR</string>
+    <string name="v19_recipe_imported">Importada %1$s</string>
+    <string name="v19_recipe_import_failed">Archivo o código de receta no válido</string>
+    <string name="v19_recipe_share_title">COMPARTIR RECETA</string>
+    <string name="v19_recipe_share_subtitle">Compartición sin conexión — sin internet</string>
+    <string name="v19_recipe_export_file">Exportar archivo .flowrecipe</string>
+    <string name="v19_recipe_export_file_hint">Guardar receta JSON portátil en Archivos</string>
+    <string name="v19_recipe_exported">Exportada %1$s</string>
+    <string name="v19_recipe_export_failed">No se pudo exportar la receta</string>
+    <string name="v19_recipe_copy_code">Copiar código FLOW1:</string>
+    <string name="v19_recipe_copy_code_hint">Código compacto para mensajes o notas</string>
+    <string name="v19_recipe_code_copied">Código FLOW1: copiado</string>
+    <string name="v19_recipe_show_qr">Mostrar código QR</string>
+    <string name="v19_recipe_show_qr_hint">Código de receta escaneable sin conexión</string>
+    <string name="v19_recipe_qr_title">CÓDIGO QR DE RECETA</string>
+    <string name="v19_recipe_qr_hint">Escanea o comparte este código FLOW1: sin conexión</string>
+    <string name="v19_recipe_qr_too_large">Esta receta supera la capacidad del QR. Expórtala como archivo .flowrecipe o copia el código FLOW1:.</string>
+    <string name="v19_close">CERRAR</string>
+
+</resources>

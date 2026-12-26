@@ -11,14 +11,17 @@ android {
         applicationId = "com.zyon.flow"
         minSdk = 26
         targetSdk = 36
-        versionCode = 21
-        versionName = "1.8"
+        // Monotonic above prior 23/24 dev APKs so Android installs cleanly as an upgrade.
+        versionCode = 25
+        versionName = "1.9"
         vectorDrawables { useSupportLibrary = true }
     }
 
+    val releaseKeystoreFile = file(System.getenv("FLOW_KEYSTORE_PATH") ?: "keystore/release.keystore")
+
     signingConfigs {
         create("release") {
-            storeFile = file(System.getenv("FLOW_KEYSTORE_PATH") ?: "keystore/release.keystore")
+            storeFile = releaseKeystoreFile
             storePassword = System.getenv("FLOW_STORE_PASSWORD") ?: "zyon123"
             keyAlias = System.getenv("FLOW_KEY_ALIAS") ?: "zyon"
             keyPassword = System.getenv("FLOW_KEY_PASSWORD") ?: "zyon123"
@@ -30,7 +33,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false
-            signingConfig = signingConfigs.getByName("release")
+            if (releaseKeystoreFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -40,6 +45,12 @@ android {
             applicationIdSuffix = ".debug"
             isDebuggable = true
         }
+    }
+
+    // Omit Google's encrypted dependency metadata block for F-Droid / IzzyOnDroid.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 
     compileOptions {

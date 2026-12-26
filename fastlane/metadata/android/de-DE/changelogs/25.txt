@@ -1,0 +1,5 @@
+v1.9 — Liquid Glass, Schärfe & Profi-Tools:
+• Liquid-Glass-UI und scharfe Vorschauen (Full-Res-Zuschnitt, Disk-Cache).
+• Masken pro Ebene, Snapshots (A/B/C), Pinsel-Lupe und LUT-Vergleichsraster.
+• EXIF-/35mm-Rahmen, Waveform/Vectorscope, analoges Filmkorn und AGSL-GPU (Android 13+).
+• Offline-Rezepte (.flowrecipe, FLOW1:, QR), Exportprofile, EXIF-Entfernung, Letztes Foto & Stapel-Update.

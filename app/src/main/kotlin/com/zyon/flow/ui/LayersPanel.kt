@@ -11,11 +11,18 @@
 package com.zyon.flow.ui
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,15 +47,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +83,8 @@ import com.zyon.flow.ui.theme.FlowElevated
 import com.zyon.flow.ui.theme.FlowLine
 import com.zyon.flow.ui.theme.FlowText
 import com.zyon.flow.ui.theme.FlowTextDim
+import com.zyon.flow.ui.theme.LiquidMotion
+import com.zyon.flow.ui.theme.rememberLiquidPressState
 
 private val THUMB = 56.dp
 
@@ -88,6 +103,9 @@ fun LayersPanel(
     onOpacityChange: (Long, Float) -> Unit = { _, _ -> },
     onBlendModeChange: (Long, LayerBlendMode) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
+    maskedLayerIds: Set<Long> = emptySet(),
+    onEditLayerMask: (Long) -> Unit = {},
+    onClearLayerMask: (Long) -> Unit = {},
 ) {
     // drawn top of stack first
     val stack = state.layers.reversed()
@@ -117,10 +135,20 @@ fun LayersPanel(
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
+            val addInteraction = remember { MutableInteractionSource() }
+            val addPress = rememberLiquidPressState(addInteraction, maxScale = 0.94f)
             Box(
                 modifier = Modifier
-                    .glassControl(shape = RoundedCornerShape(10.dp), tint = GlassTint.ACTIVE)
-                    .clickable(onClick = onAddLayer)
+                    .graphicsLayer {
+                        scaleX = addPress.scale
+                        scaleY = addPress.scale
+                    }
+                    .glassControl(shape = RoundedCornerShape(999.dp), tint = GlassTint.ACTIVE)
+                    .clickable(
+                        interactionSource = addInteraction,
+                        indication = null,
+                        onClick = onAddLayer,
+                    )
                     .padding(horizontal = 13.dp, vertical = 7.dp),
             ) {
                 Text(
@@ -137,10 +165,12 @@ fun LayersPanel(
         // ---- user layers, top first
         stack.forEachIndexed { index, layer ->
             val isSelected = layer.id == state.selectedLayerId
+            val hasMask = layer.id in maskedLayerIds || layer.maskId != null
             LayerRow(
                 layer = layer,
                 thumb = thumbs[layer.id],
                 selected = isSelected,
+                hasMask = hasMask,
                 isTop = index == 0,
                 isBottom = index == stack.lastIndex,
                 onClick = { onSelect(if (isSelected) null else layer.id) },
@@ -152,6 +182,8 @@ fun LayersPanel(
                 onDelete = { onDelete(layer.id) },
                 onOpacityChange = { v -> onOpacityChange(layer.id, v) },
                 onBlendModeChange = { m -> onBlendModeChange(layer.id, m) },
+                onEditMask = { onEditLayerMask(layer.id) },
+                onClearMask = { onClearLayerMask(layer.id) },
             )
         }
 
@@ -185,10 +217,12 @@ fun LayersPanel(
                     .background(FlowBlack),
             ) {
                 if (baseThumb != null) {
+                    val baseImg = remember(baseThumb) { baseThumb.asImageBitmap() }
                     Image(
-                        bitmap = baseThumb.asImageBitmap(),
+                        bitmap = baseImg,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
+                        filterQuality = FilterQuality.Medium,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -246,6 +280,7 @@ private fun LayerRow(
     layer: PhotoLayer,
     thumb: Bitmap?,
     selected: Boolean,
+    hasMask: Boolean,
     isTop: Boolean,
     isBottom: Boolean,
     onClick: () -> Unit,
@@ -257,6 +292,8 @@ private fun LayerRow(
     onDelete: () -> Unit,
     onOpacityChange: (Float) -> Unit,
     onBlendModeChange: (LayerBlendMode) -> Unit,
+    onEditMask: () -> Unit,
+    onClearMask: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -287,10 +324,12 @@ private fun LayerRow(
                     .clickable(onClick = onPickContent),
             ) {
                 if (thumb != null) {
+                    val thumbImg = remember(thumb) { thumb.asImageBitmap() }
                     Image(
-                        bitmap = thumb.asImageBitmap(),
+                        bitmap = thumbImg,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
+                        filterQuality = FilterQuality.Medium,
                         modifier = Modifier.fillMaxSize(),
                         alpha = if (layer.visible) 1f else 0.30f,
                     )
@@ -337,6 +376,7 @@ private fun LayerRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val maskBadge = stringResource(R.string.v19_layer_mask_badge)
                 val subtitle = when {
                     layer.content == LayerContent.EMPTY -> stringResource(R.string.layers_tap_to_fill)
                     else -> buildString {
@@ -349,98 +389,244 @@ private fun LayerRow(
                             append(" · ")
                             append("${(layer.opacity * 100).toInt()}%")
                         }
+                        if (hasMask) {
+                            append(" · ")
+                            append(maskBadge)
+                        }
                     }
                 }
                 Text(
                     text = subtitle,
-                    color = FlowCream.copy(alpha = 0.65f),
+                    color = FlowCream.copy(alpha = if (hasMask) 0.85f else 0.65f),
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 8.sp,
                     letterSpacing = 0.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
             if (!layer.locked) {
+                if (layer.content != LayerContent.EMPTY) {
+                    MaskSquare(
+                        active = hasMask,
+                        contentDesc = stringResource(R.string.v19_layer_mask_cd),
+                        onClick = onEditMask,
+                    )
+                }
                 IconSquare(if (isTop) null else "↑", onUp)
                 IconSquare(if (isBottom) null else "↓", onDown)
                 BinSquare(onDelete)
             }
         }
 
-        // Inline blend mode + opacity controls for any selected non-empty layer.
-        if (selected && layer.content != LayerContent.EMPTY && !layer.locked) {
-            val latestOnOpacity by rememberUpdatedState(onOpacityChange)
-            Spacer(Modifier.height(6.dp))
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                items(LayerBlendMode.entries, key = { it.name }) { mode ->
-                    val active = layer.blendMode == mode
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(if (active) FlowCream else FlowElevated)
-                            .border(
-                                1.dp,
-                                if (active) FlowCream else FlowLine,
-                                RoundedCornerShape(7.dp),
-                            )
-                            .clickable { onBlendModeChange(mode) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            text = mode.label.uppercase(),
-                            color = if (active) Color.Black else FlowTextDim,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 8.sp,
-                            letterSpacing = 0.5.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        )
-                    }
-                }
-            }
+        // Compact active mask badge bar with quick Edit & Clear actions
+        AnimatedVisibility(
+            visible = hasMask && !layer.locked && layer.content != LayerContent.EMPTY,
+            enter = expandVertically(LiquidMotion.expandSpec()) +
+                fadeIn(tween(LiquidMotion.FastFadeDurationMs)),
+            exit = shrinkVertically(LiquidMotion.collapseSpec()) +
+                fadeOut(tween(130)),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 4.dp, end = 4.dp, top = 4.dp),
+                    .padding(start = 4.dp, end = 4.dp, top = 6.dp)
+                    .glassControl(shape = RoundedCornerShape(9.dp), tint = GlassTint.ACTIVE)
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.layers_opacity),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 8.sp,
-                    letterSpacing = 1.sp,
-                    color = FlowTextDim,
+                Box(
                     modifier = Modifier
-                        .width(62.dp)
-                        .pointerInput(Unit) {
-                            detectTapGestures(onDoubleTap = { latestOnOpacity(1f) })
-                        },
-                )
-                androidx.compose.material3.Slider(
-                    value = layer.opacity.coerceIn(0f, 1f),
-                    onValueChange = onOpacityChange,
-                    valueRange = 0f..1f,
-                    colors = androidx.compose.material3.SliderDefaults.colors(
-                        thumbColor = FlowCream,
-                        activeTrackColor = FlowCream.copy(alpha = 0.85f),
-                        inactiveTrackColor = FlowLine,
-                    ),
-                    modifier = Modifier.weight(1f),
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(FlowCream),
                 )
                 Text(
-                    text = "${(layer.opacity * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 9.sp,
+                    text = stringResource(R.string.v19_layer_mask_active),
                     color = FlowCream,
-                    textAlign = TextAlign.End,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 8.5.sp,
                     modifier = Modifier
-                        .width(34.dp)
-                        .pointerInput(Unit) {
-                            detectTapGestures(onDoubleTap = { latestOnOpacity(1f) })
-                        },
+                        .weight(1f)
+                        .clickable(onClick = onEditMask),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(FlowCream.copy(alpha = 0.18f))
+                        .border(0.75.dp, FlowCream.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                        .clickable(onClick = onEditMask)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.v19_layer_mask_edit),
+                        color = FlowCream,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 7.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.5.sp,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.Black.copy(alpha = 0.35f))
+                        .border(0.75.dp, FlowLine, RoundedCornerShape(999.dp))
+                        .clickable(onClick = onClearMask)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.v19_layer_mask_clear),
+                        color = FlowTextDim,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 7.5.sp,
+                        letterSpacing = 0.5.sp,
+                    )
+                }
+            }
+        }
+
+        // Inline blend mode + opacity controls for any selected non-empty layer.
+        AnimatedVisibility(
+            visible = selected && layer.content != LayerContent.EMPTY && !layer.locked,
+            enter = expandVertically(LiquidMotion.expandSpec()) +
+                fadeIn(tween(LiquidMotion.FastFadeDurationMs)),
+            exit = shrinkVertically(LiquidMotion.collapseSpec()) +
+                fadeOut(tween(130)),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                val latestOnOpacity by rememberUpdatedState(onOpacityChange)
+                Spacer(Modifier.height(6.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    items(LayerBlendMode.entries, key = { it.name }) { mode ->
+                        val active = layer.blendMode == mode
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (active) FlowCream else FlowElevated)
+                                .border(
+                                    1.dp,
+                                    if (active) FlowCream else FlowLine,
+                                    RoundedCornerShape(999.dp),
+                                )
+                                .clickable { onBlendModeChange(mode) }
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = mode.label.uppercase(),
+                                color = if (active) Color.Black else FlowTextDim,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 8.sp,
+                                letterSpacing = 0.5.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 4.dp, end = 4.dp, top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.layers_opacity),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 8.sp,
+                        letterSpacing = 1.sp,
+                        color = FlowTextDim,
+                        modifier = Modifier
+                            .width(62.dp)
+                            .pointerInput(Unit) {
+                                detectTapGestures(onDoubleTap = { latestOnOpacity(1f) })
+                            },
+                    )
+                    androidx.compose.material3.Slider(
+                        value = layer.opacity.coerceIn(0f, 1f),
+                        onValueChange = onOpacityChange,
+                        valueRange = 0f..1f,
+                        colors = androidx.compose.material3.SliderDefaults.colors(
+                            thumbColor = FlowCream,
+                            activeTrackColor = FlowCream.copy(alpha = 0.85f),
+                            inactiveTrackColor = FlowLine,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "${(layer.opacity * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 9.sp,
+                        color = FlowCream,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier
+                            .width(34.dp)
+                            .pointerInput(Unit) {
+                                detectTapGestures(onDoubleTap = { latestOnOpacity(1f) })
+                            },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MaskSquare(
+    active: Boolean,
+    contentDesc: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .padding(start = 3.dp)
+            .size(26.dp)
+            .glassControl(
+                shape = RoundedCornerShape(7.dp),
+                tint = if (active) GlassTint.ACTIVE else GlassTint.CONTROL,
+            )
+            .then(
+                if (active) {
+                    Modifier.border(
+                        1.dp,
+                        FlowCream.copy(alpha = 0.65f),
+                        RoundedCornerShape(7.dp),
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .semantics { contentDescription = contentDesc }
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.size(12.dp)) {
+            val w = size.minDimension * 0.11f
+            val tint = if (active) FlowCream else FlowTextDim
+            drawRoundRect(
+                color = tint,
+                topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.08f, size.height * 0.14f),
+                size = androidx.compose.ui.geometry.Size(size.width * 0.84f, size.height * 0.72f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.minDimension * 0.18f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = w),
+            )
+            if (active) {
+                drawCircle(
+                    color = tint,
+                    radius = size.minDimension * 0.18f,
+                )
+            } else {
+                drawCircle(
+                    color = tint,
+                    radius = size.minDimension * 0.18f,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = w),
                 )
             }
         }
@@ -539,15 +725,25 @@ fun LayerContentPicker(
                 LayerContent.STICKER to stringResource(R.string.layers_kind_sticker),
             )
             options.forEach { (content, label) ->
+                val optInteraction = remember { MutableInteractionSource() }
+                val optPress = rememberLiquidPressState(optInteraction, maxScale = 0.97f)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 2.dp)
+                        .graphicsLayer {
+                            scaleX = optPress.scale
+                            scaleY = optPress.scale
+                        }
                         .glassControl(
-                            shape = RoundedCornerShape(11.dp),
+                            shape = RoundedCornerShape(13.dp),
                             tint = if (layer.content == content) GlassTint.ACTIVE else GlassTint.PANEL,
                         )
-                        .clickable { onPick(content) }
+                        .clickable(
+                            interactionSource = optInteraction,
+                            indication = null,
+                            onClick = { onPick(content) },
+                        )
                         .padding(horizontal = 12.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -597,34 +793,41 @@ private fun kindColor(content: LayerContent): Color = when (content) {
 
 @Composable
 private fun EyeGlyph(open: Boolean, tint: Color) {
-    androidx.compose.foundation.Canvas(Modifier.size(10.dp)) {
-        val w = size.minDimension * 0.10f
-        val path = androidx.compose.ui.graphics.Path().apply {
-            moveTo(0f, size.height / 2f)
-            cubicTo(
-                size.width * 0.25f, 0f,
-                size.width * 0.75f, 0f,
-                size.width, size.height / 2f,
-            )
-            cubicTo(
-                size.width * 0.75f, size.height,
-                size.width * 0.25f, size.height,
-                0f, size.height / 2f,
-            )
-        }
-        if (open) {
-            drawPath(path, tint, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w))
-            drawCircle(tint, radius = size.minDimension * 0.12f)
-        } else {
-            drawPath(path, tint.copy(alpha = 0.45f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = w))
-            drawLine(
-                tint,
-                androidx.compose.ui.geometry.Offset(0f, size.height),
-                androidx.compose.ui.geometry.Offset(size.width, 0f),
-                strokeWidth = w * 1.4f,
-            )
-        }
-    }
+    Box(
+        Modifier
+            .size(10.dp)
+            .drawWithCache {
+                val w = size.minDimension * 0.10f
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(0f, size.height / 2f)
+                    cubicTo(
+                        size.width * 0.25f, 0f,
+                        size.width * 0.75f, 0f,
+                        size.width, size.height / 2f,
+                    )
+                    cubicTo(
+                        size.width * 0.75f, size.height,
+                        size.width * 0.25f, size.height,
+                        0f, size.height / 2f,
+                    )
+                }
+                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = w)
+                onDrawBehind {
+                    if (open) {
+                        drawPath(path, tint, style = stroke)
+                        drawCircle(tint, radius = size.minDimension * 0.12f)
+                    } else {
+                        drawPath(path, tint.copy(alpha = 0.45f), style = stroke)
+                        drawLine(
+                            tint,
+                            androidx.compose.ui.geometry.Offset(0f, size.height),
+                            androidx.compose.ui.geometry.Offset(size.width, 0f),
+                            strokeWidth = w * 1.4f,
+                        )
+                    }
+                }
+            },
+    )
 }
 
 @Composable

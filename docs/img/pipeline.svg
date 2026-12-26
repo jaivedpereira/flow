@@ -1,96 +1,181 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="894" height="444" viewBox="0 0 894 444">
-<style>
-  .box{fill:#0B0B0D;stroke:#1F1F1F;stroke-width:1.5;rx:10}
-  .box:hover{stroke:#EDE7DC;stroke-width:2}
-  .name{fill:#EDE7DC;font:600 15px "Segoe UI",system-ui,sans-serif}
-  .desc{fill:#787672;font:11px "Segoe UI",system-ui,sans-serif}
-  .arrow{stroke:#3A3A3A;stroke-width:2;fill:none}
-  .flow{stroke:#EDE7DC;stroke-width:2;fill:none;stroke-dasharray:6 8;opacity:.55}
-  .flow{animation:dash 1.6s linear infinite}
-  @keyframes dash{to{stroke-dashoffset:-28}}
-  .num{fill:#EDE7DC;font:700 11px "Consolas",monospace;opacity:.7}
-</style>
-<rect width="894" height="444" fill="#000000"/>
-<path class="flow" d="M228 97.0 L256 97.0"/>
-<path class="arrow" d="M248 92.0 L258 97.0 L248 102.0"/>
-<path class="flow" d="M430 97.0 L458 97.0"/>
-<path class="arrow" d="M450 92.0 L460 97.0 L450 102.0"/>
-<path class="flow" d="M632 97.0 L660 97.0"/>
-<path class="arrow" d="M652 92.0 L662 97.0 L652 102.0"/>
-<path class="flow" d="M750.0 134 L750.0 157.0 L144.0 157.0 L144.0 172"/>
-<path class="arrow" d="M139.0 164 L144.0 174 L149.0 164"/>
-<path class="flow" d="M228 217.0 L256 217.0"/>
-<path class="arrow" d="M248 212.0 L258 217.0 L248 222.0"/>
-<path class="flow" d="M430 217.0 L458 217.0"/>
-<path class="arrow" d="M450 212.0 L460 217.0 L450 222.0"/>
-<path class="flow" d="M632 217.0 L660 217.0"/>
-<path class="arrow" d="M652 212.0 L662 217.0 L652 222.0"/>
-<path class="flow" d="M750.0 254 L750.0 277.0 L144.0 277.0 L144.0 292"/>
-<path class="arrow" d="M139.0 284 L144.0 294 L149.0 284"/>
-<path class="flow" d="M228 337.0 L256 337.0"/>
-<path class="arrow" d="M248 332.0 L258 337.0 L248 342.0"/>
-<path class="flow" d="M430 337.0 L458 337.0"/>
-<path class="arrow" d="M450 332.0 L460 337.0 L450 342.0"/>
-<path class="flow" d="M632 337.0 L660 337.0"/>
-<path class="arrow" d="M652 332.0 L662 337.0 L652 342.0"/>
-<g><rect class="box" x="60" y="60" width="168" height="74" rx="10"/>
-<text class="num" x="74" y="82">01</text>
-<text class="name" x="100" y="83">geometry</text>
-<text class="desc" x="74" y="106">rotate / crop / straighten</text>
-</g>
-<g><rect class="box" x="262" y="60" width="168" height="74" rx="10"/>
-<text class="num" x="276" y="82">02</text>
-<text class="name" x="302" y="83">cube</text>
-<text class="desc" x="276" y="106">3D LUT, 269 built-in</text>
-</g>
-<g><rect class="box" x="464" y="60" width="168" height="74" rx="10"/>
-<text class="num" x="478" y="82">03</text>
-<text class="name" x="504" y="83">matrix</text>
-<text class="desc" x="478" y="106">exposure · contrast · warmth</text>
-</g>
-<g><rect class="box" x="666" y="60" width="168" height="74" rx="10"/>
-<text class="num" x="680" y="82">04</text>
-<text class="name" x="706" y="83">tone</text>
-<text class="desc" x="680" y="106">highlights · shadows · vibrance</text>
-</g>
-<g><rect class="box" x="60" y="180" width="168" height="74" rx="10"/>
-<text class="num" x="74" y="202">05</text>
-<text class="name" x="100" y="203">curves</text>
-<text class="desc" x="74" y="226">monotone cubic, 4 channels</text>
-</g>
-<g><rect class="box" x="262" y="180" width="168" height="74" rx="10"/>
-<text class="num" x="276" y="202">06</text>
-<text class="name" x="302" y="203">hsl</text>
-<text class="desc" x="276" y="226">8 bands · hue · sat · lum</text>
-</g>
-<g><rect class="box" x="464" y="180" width="168" height="74" rx="10"/>
-<text class="num" x="478" y="202">07</text>
-<text class="name" x="504" y="203">effect</text>
-<text class="desc" x="478" y="226">13 artistic filters</text>
-</g>
-<g><rect class="box" x="666" y="180" width="168" height="74" rx="10"/>
-<text class="num" x="680" y="202">08</text>
-<text class="name" x="706" y="203">detail</text>
-<text class="desc" x="680" y="226">sharpen · clarity</text>
-</g>
-<g><rect class="box" x="60" y="300" width="168" height="74" rx="10"/>
-<text class="num" x="74" y="322">09</text>
-<text class="name" x="100" y="323">vignette</text>
-<text class="desc" x="74" y="346">radial falloff</text>
-</g>
-<g><rect class="box" x="262" y="300" width="168" height="74" rx="10"/>
-<text class="num" x="276" y="322">10</text>
-<text class="name" x="302" y="323">grain</text>
-<text class="desc" x="276" y="346">film noise</text>
-</g>
-<g><rect class="box" x="464" y="300" width="168" height="74" rx="10"/>
-<text class="num" x="478" y="322">11</text>
-<text class="name" x="504" y="323">overlay</text>
-<text class="desc" x="478" y="346">text · stickers</text>
-</g>
-<g><rect class="box" x="666" y="300" width="168" height="74" rx="10"/>
-<text class="num" x="680" y="322">12</text>
-<text class="name" x="706" y="323">border</text>
-<text class="desc" x="680" y="346">frame</text>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="568" viewBox="0 0 960 568" role="img" aria-label="Flow v1.9 render pipeline: Look pass, Finish pass, and AGSL GPU live preview">
+  <defs>
+    <linearGradient id="cardBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#14131B"/>
+      <stop offset="100%" stop-color="#0B0A10"/>
+    </linearGradient>
+    <linearGradient id="accentCardBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E1722"/>
+      <stop offset="100%" stop-color="#0E0B14"/>
+    </linearGradient>
+    <linearGradient id="gpuPill" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#563A6C" stop-opacity="0.32"/>
+      <stop offset="50%" stop-color="#965268" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#D67A68" stop-opacity="0.24"/>
+    </linearGradient>
+    <radialGradient id="topAura" cx="50%" cy="18%" r="55%">
+      <stop offset="0%" stop-color="#965268" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#06050A" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <style>
+    .box { fill: url(#cardBg); stroke: #252330; stroke-width: 1.3; rx: 12; }
+    .box-new { fill: url(#accentCardBg); stroke: #6E4A5C; stroke-width: 1.4; rx: 12; }
+    .box:hover, .box-new:hover { stroke: #F0B296; stroke-width: 1.8; }
+    .name { fill: #EDE7DC; font: 600 14.5px system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .desc { fill: #8E8983; font: 11px system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .num { fill: #F0B296; font: 700 10.5px ui-monospace, Consolas, monospace; opacity: 0.9; }
+    .section { fill: #9D968E; font: 700 10px ui-monospace, Consolas, monospace; letter-spacing: 1.8px; }
+    .badge { fill: #F7E2CE; font: 600 10.5px ui-monospace, Consolas, monospace; letter-spacing: 0.6px; }
+    .arrow { stroke: #4D4756; stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    .flow { stroke: #F0B296; stroke-width: 1.8; fill: none; stroke-dasharray: 5 8; opacity: 0.65; animation: dash 1.5s linear infinite; }
+    @keyframes dash { to { stroke-dashoffset: -26; } }
+  </style>
+
+  <!-- Canvas -->
+  <rect width="960" height="568" rx="16" fill="#06050A"/>
+  <rect width="960" height="568" rx="16" fill="url(#topAura)"/>
+
+  <!-- Header -->
+  <text x="48" y="38" class="section">FLOW V1.9 RENDER PIPELINE</text>
+  <text x="912" y="38" text-anchor="end" fill="#6F6A66" font-family="ui-monospace, Consolas, monospace" font-size="10.5">EXPENSIVE LOOK PASS (01–08)  →  INSTANT FINISH PASS (09–12)</text>
+
+  <!-- Row labels -->
+  <text x="48" y="68" fill="#6E6866" font-family="ui-monospace, Consolas, monospace" font-size="9.5" letter-spacing="1.4">PASS 1 · LOOK (CONFLATED CHANNEL · FULL-RES CROP)</text>
+  <text x="48" y="330" fill="#D67A68" font-family="ui-monospace, Consolas, monospace" font-size="9.5" letter-spacing="1.4">PASS 2 · FINISH TAIL (LAYERS · GRAIN · EXIF FRAME)</text>
+
+  <!-- Animated flow connectors: Row 1 -->
+  <path class="flow" d="M 244 116 L 270 116"/>
+  <path class="arrow" d="M 263 111 L 272 116 L 263 121"/>
+  <path class="flow" d="M 468 116 L 494 116"/>
+  <path class="arrow" d="M 487 111 L 496 116 L 487 121"/>
+  <path class="flow" d="M 692 116 L 718 116"/>
+  <path class="arrow" d="M 711 111 L 720 116 L 711 121"/>
+
+  <!-- Row 1 -> Row 2 wrap -->
+  <path class="flow" d="M 816 154 L 816 177 L 146 177 L 146 196"/>
+  <path class="arrow" d="M 141 189 L 146 198 L 151 189"/>
+
+  <!-- Row 2 -->
+  <path class="flow" d="M 244 238 L 270 238"/>
+  <path class="arrow" d="M 263 233 L 272 238 L 263 243"/>
+  <path class="flow" d="M 468 238 L 494 238"/>
+  <path class="arrow" d="M 487 233 L 496 238 L 487 243"/>
+  <path class="flow" d="M 692 238 L 718 238"/>
+  <path class="arrow" d="M 711 233 L 720 238 L 711 243"/>
+
+  <!-- Row 2 -> Row 3 wrap -->
+  <path class="flow" d="M 816 276 L 816 306 L 146 306 L 146 340"/>
+  <path class="arrow" d="M 141 333 L 146 342 L 151 333"/>
+
+  <!-- Row 3 -->
+  <path class="flow" d="M 244 382 L 270 382"/>
+  <path class="arrow" d="M 263 377 L 272 382 L 263 387"/>
+  <path class="flow" d="M 468 382 L 494 382"/>
+  <path class="arrow" d="M 487 377 L 496 382 L 487 387"/>
+  <path class="flow" d="M 692 382 L 718 382"/>
+  <path class="arrow" d="M 711 377 L 720 382 L 711 387"/>
+
+  <!-- ROW 1: 01 - 04 -->
+  <g>
+    <rect class="box-new" x="48" y="78" width="196" height="76" rx="12"/>
+    <text class="num" x="64" y="102">01</text>
+    <text class="name" x="90" y="103">geometry</text>
+    <text class="desc" x="64" y="125">full-res crop · rotate · straighten</text>
+    <text class="desc" x="64" y="141">perspective · mirror</text>
+  </g>
+  <g>
+    <rect class="box" x="272" y="78" width="196" height="76" rx="12"/>
+    <text class="num" x="288" y="102">02</text>
+    <text class="name" x="314" y="103">3D LUT cube</text>
+    <text class="desc" x="288" y="125">269 built-in · trilinear 17³</text>
+    <text class="desc" x="288" y="141">.cube import &amp; full-look bake</text>
+  </g>
+  <g>
+    <rect class="box" x="496" y="78" width="196" height="76" rx="12"/>
+    <text class="num" x="512" y="102">03</text>
+    <text class="name" x="538" y="103">colour matrix</text>
+    <text class="desc" x="512" y="125">exposure · contrast · saturation</text>
+    <text class="desc" x="512" y="141">warmth · fade</text>
+  </g>
+  <g>
+    <rect class="box" x="720" y="78" width="196" height="76" rx="12"/>
+    <text class="num" x="736" y="102">04</text>
+    <text class="name" x="762" y="103">tone &amp; wheels</text>
+    <text class="desc" x="736" y="125">highlights · shadows · dehaze</text>
+    <text class="desc" x="736" y="141">3-way colour wheels · vibrance</text>
+  </g>
+
+  <!-- ROW 2: 05 - 08 -->
+  <g>
+    <rect class="box" x="48" y="200" width="196" height="76" rx="12"/>
+    <text class="num" x="64" y="224">05</text>
+    <text class="name" x="90" y="225">curves</text>
+    <text class="desc" x="64" y="247">monotone cubic spline</text>
+    <text class="desc" x="64" y="263">master + R / G / B channels</text>
+  </g>
+  <g>
+    <rect class="box" x="272" y="200" width="196" height="76" rx="12"/>
+    <text class="num" x="288" y="224">06</text>
+    <text class="name" x="314" y="225">hsl</text>
+    <text class="desc" x="288" y="247">8 colour bands</text>
+    <text class="desc" x="288" y="263">hue · saturation · luminance</text>
+  </g>
+  <g>
+    <rect class="box" x="496" y="200" width="196" height="76" rx="12"/>
+    <text class="num" x="512" y="224">07</text>
+    <text class="name" x="538" y="225">effects &amp; spots</text>
+    <text class="desc" x="512" y="247">17 algorithmic filters</text>
+    <text class="desc" x="512" y="263">spot healing · targeted masks</text>
+  </g>
+  <g>
+    <rect class="box" x="720" y="200" width="196" height="76" rx="12"/>
+    <text class="num" x="736" y="224">08</text>
+    <text class="name" x="762" y="225">detail</text>
+    <text class="desc" x="736" y="247">sharpen + edge mask · texture</text>
+    <text class="desc" x="736" y="263">clarity · luma/chroma denoise</text>
+  </g>
+
+  <!-- ROW 3: 09 - 12 -->
+  <g>
+    <rect class="box-new" x="48" y="344" width="196" height="76" rx="12"/>
+    <text class="num" x="64" y="368">09</text>
+    <text class="name" x="90" y="369">layer stack</text>
+    <text class="desc" x="64" y="391">6 blend modes · opacity</text>
+    <text class="desc" x="64" y="407">individual per-layer masks</text>
+  </g>
+  <g>
+    <rect class="box-new" x="272" y="344" width="196" height="76" rx="12"/>
+    <text class="num" x="288" y="368">10</text>
+    <text class="name" x="314" y="369">vignette &amp; grain</text>
+    <text class="desc" x="288" y="391">radial falloff · analog grain</text>
+    <text class="desc" x="288" y="407">size · roughness · chroma · shadows</text>
+  </g>
+  <g>
+    <rect class="box" x="496" y="344" width="196" height="76" rx="12"/>
+    <text class="num" x="512" y="368">11</text>
+    <text class="name" x="538" y="369">overlays</text>
+    <text class="desc" x="512" y="391">custom-font captions · shadows</text>
+    <text class="desc" x="512" y="407">stickers · canvas drag</text>
+  </g>
+  <g>
+    <rect class="box-new" x="720" y="344" width="196" height="76" rx="12"/>
+    <text class="num" x="736" y="368">12</text>
+    <text class="name" x="762" y="369">frame &amp; export</text>
+    <text class="desc" x="736" y="391">clean · EXIF light/dark · 35mm film</text>
+    <text class="desc" x="736" y="407">JPEG/PNG/WebP · zero-GPS EXIF</text>
+  </g>
+
+  <!-- Dual-path architecture footer -->
+  <rect x="48" y="454" width="420" height="78" rx="12" fill="url(#gpuPill)" stroke="#8B5F74" stroke-width="1.2"/>
+  <circle cx="72" cy="480" r="4" fill="#F0B296"/>
+  <text x="86" y="484" class="badge">LIVE PREVIEW · AGSL GPU (ANDROID 13+)</text>
+  <text x="68" y="506" class="desc">RuntimeShader accelerates live slider drags at 60–120 fps.</text>
+  <text x="68" y="522" class="desc">1600–2048 px canvas · Waveform &amp; Vectorscope telemetry.</text>
+
+  <rect x="496" y="454" width="420" height="78" rx="12" fill="#0F0E15" stroke="#282634" stroke-width="1.2"/>
+  <circle cx="520" cy="480" r="4" fill="#A69F96"/>
+  <text x="534" y="484" class="badge">SETTLED RENDER &amp; EXPORT · CPU ENGINE</text>
+  <text x="516" y="506" class="desc">Bit-consistent across Android 8–16, zero GPU driver quirks.</text>
+  <text x="516" y="522" class="desc">Optional EXIF preserve or full strip · Offline .flowrecipe &amp; QR.</text>
 </svg>

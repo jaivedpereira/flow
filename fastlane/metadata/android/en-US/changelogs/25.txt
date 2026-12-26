@@ -1,0 +1,5 @@
+v1.9 — Liquid Glass, sharpness & pro tools:
+• Liquid Glass UI & sharper gallery/editor previews (full-res crop preview, 1600-2048px canvas, disk cache).
+• Per-layer masks, Snapshots (A/B/C), Paint/Spot Loupe, and LUT Contact Sheet.
+• EXIF & 35mm Film Frames, Waveform/Vectorscope, analog grain, and AGSL GPU preview (Android 13+).
+• Offline recipes (.flowrecipe, FLOW1:, QR), Export Profiles, EXIF strip, Edit Latest shortcut & upgraded Batch.

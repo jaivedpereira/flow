@@ -7,6 +7,7 @@ package com.zyon.flow.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,20 +23,22 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -46,10 +49,12 @@ import com.zyon.flow.edit.Presets
 import com.zyon.flow.edit.hasAnyChange
 import com.zyon.flow.edit.swatchColor
 import com.zyon.flow.ui.theme.FlowCream
-import com.zyon.flow.ui.theme.FlowElevated
 import com.zyon.flow.ui.theme.FlowLine
 import com.zyon.flow.ui.theme.FlowText
 import com.zyon.flow.ui.theme.FlowTextDim
+import com.zyon.flow.ui.theme.GlassTint
+import com.zyon.flow.ui.theme.glassControl
+import com.zyon.flow.ui.theme.rememberLiquidPressState
 
 @Composable
 fun FlowTopBar(
@@ -90,12 +95,29 @@ fun CircleButton(
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val press = rememberLiquidPressState(interactionSource, maxScale = 1.08f)
     Box(
         modifier = Modifier
             .size(38.dp)
-            .clip(CircleShape)
-            .background(if (enabled) FlowElevated else Color.Transparent)
-            .clickable(enabled = enabled, onClick = onClick),
+            .graphicsLayer {
+                val s = if (enabled) press.scale else 1f
+                scaleX = s
+                scaleY = s
+            }
+            .then(
+                if (enabled) {
+                    Modifier.glassControl(shape = CircleShape, tint = GlassTint.CONTROL)
+                } else {
+                    Modifier.clip(CircleShape)
+                },
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) { content() }
 }
@@ -299,44 +321,45 @@ fun Adjustments.isNeutral(): Boolean = !hasAnyChange()
 /** Minimal X drawn with strokes — no system icon, matches the editorial line work. */
 @Composable
 fun CloseGlyph(tint: Color, modifier: Modifier = Modifier) {
-    androidx.compose.foundation.Canvas(modifier.size(16.dp)) {
-        val s = size.minDimension
-        val w = s * 0.09f
-        drawLine(
-            tint,
-            androidx.compose.ui.geometry.Offset(s * 0.18f, s * 0.18f),
-            androidx.compose.ui.geometry.Offset(s * 0.82f, s * 0.82f),
-            strokeWidth = w,
-            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-        )
-        drawLine(
-            tint,
-            androidx.compose.ui.geometry.Offset(s * 0.82f, s * 0.18f),
-            androidx.compose.ui.geometry.Offset(s * 0.18f, s * 0.82f),
-            strokeWidth = w,
-            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-        )
-    }
+    Spacer(
+        modifier
+            .size(16.dp)
+            .drawWithCache {
+                val s = size.minDimension
+                val w = s * 0.09f
+                val tl = androidx.compose.ui.geometry.Offset(s * 0.18f, s * 0.18f)
+                val br = androidx.compose.ui.geometry.Offset(s * 0.82f, s * 0.82f)
+                val tr = androidx.compose.ui.geometry.Offset(s * 0.82f, s * 0.18f)
+                val bl = androidx.compose.ui.geometry.Offset(s * 0.18f, s * 0.82f)
+                onDrawBehind {
+                    drawLine(tint, tl, br, strokeWidth = w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawLine(tint, tr, bl, strokeWidth = w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+            },
+    )
 }
 
 /** Minimal check mark. */
 @Composable
 fun CheckGlyph(tint: Color, modifier: Modifier = Modifier) {
-    androidx.compose.foundation.Canvas(modifier.size(18.dp)) {
-        val s = size.minDimension
-        val path = androidx.compose.ui.graphics.Path().apply {
-            moveTo(s * 0.16f, s * 0.54f)
-            lineTo(s * 0.41f, s * 0.78f)
-            lineTo(s * 0.86f, s * 0.24f)
-        }
-        drawPath(
-            path = path,
-            color = tint,
-            style = androidx.compose.ui.graphics.drawscope.Stroke(
-                width = s * 0.11f,
-                cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                join = androidx.compose.ui.graphics.StrokeJoin.Round,
-            ),
-        )
-    }
+    Spacer(
+        modifier
+            .size(18.dp)
+            .drawWithCache {
+                val s = size.minDimension
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(s * 0.16f, s * 0.54f)
+                    lineTo(s * 0.41f, s * 0.78f)
+                    lineTo(s * 0.86f, s * 0.24f)
+                }
+                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = s * 0.11f,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                )
+                onDrawBehind {
+                    drawPath(path = path, color = tint, style = stroke)
+                }
+            },
+    )
 }

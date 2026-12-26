@@ -7,6 +7,12 @@ package com.zyon.flow.ui
 import com.zyon.flow.R
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,12 +39,14 @@ import androidx.compose.material3.Text
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +61,7 @@ import com.zyon.flow.ui.theme.FlowElevated
 import com.zyon.flow.ui.theme.FlowLine
 import com.zyon.flow.ui.theme.FlowText
 import com.zyon.flow.ui.theme.FlowTextDim
+import com.zyon.flow.ui.theme.LiquidMotion
 
 @Composable
 fun EffectsPanel(
@@ -81,6 +90,11 @@ fun EffectsPanel(
         ) {
             items(Effects.All, key = { it.id }) { e ->
                 val selected = e.id == selectedId
+                val borderColor by animateColorAsState(
+                    targetValue = if (selected) FlowCream else FlowLine,
+                    animationSpec = LiquidMotion.expandSpec(),
+                    label = "effectTileBorder",
+                )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
@@ -91,20 +105,22 @@ fun EffectsPanel(
                         modifier = Modifier
                             .height(54.dp)
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(FlowElevated)
                             .border(
                                 width = if (selected) 2.dp else 1.dp,
-                                color = if (selected) FlowCream else FlowLine,
-                                shape = RoundedCornerShape(9.dp),
+                                color = borderColor,
+                                shape = RoundedCornerShape(10.dp),
                             ),
                     ) {
                         val bmp = thumbs[e.id]
                         if (bmp != null) {
+                            val img = remember(bmp) { bmp.asImageBitmap() }
                             Image(
-                                bitmap = bmp.asImageBitmap(),
+                                bitmap = img,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
+                                filterQuality = FilterQuality.Medium,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clip(RoundedCornerShape(7.dp)),
@@ -138,30 +154,43 @@ fun EffectsPanel(
         }
 
         // ---- per-effect controls ----
-        if (effect.id != "none") {
-            Spacer(Modifier.height(8.dp))
-            ParamRow(
-                label = effect.paramLabel.ifBlank { "Amount" }.uppercase(),
-                value = effectParam,
-                resetValue = effect.paramDefault,
-                onChange = onParamChange,
-            )
-            ParamRow(
-                label = stringResource(R.string.effects_intensity),
-                value = effectIntensity,
-                resetValue = 1f,
-                onChange = onIntensityChange,
-                accent = true,
-            )
-        } else {
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = stringResource(R.string.effects_none_hint),
-                style = MaterialTheme.typography.labelSmall,
-                fontSize = 9.sp,
-                color = FlowTextDim,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-            )
+        AnimatedContent(
+            targetState = effect.id != "none",
+            transitionSpec = {
+                fadeIn(tween(LiquidMotion.FastFadeDurationMs))
+                    .togetherWith(fadeOut(tween(130)))
+            },
+            label = "effectParamControls",
+        ) { hasEffect ->
+            if (hasEffect) {
+                Column(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(8.dp))
+                    ParamRow(
+                        label = effect.paramLabel.ifBlank { "Amount" }.uppercase(),
+                        value = effectParam,
+                        resetValue = effect.paramDefault,
+                        onChange = onParamChange,
+                    )
+                    ParamRow(
+                        label = stringResource(R.string.effects_intensity),
+                        value = effectIntensity,
+                        resetValue = 1f,
+                        onChange = onIntensityChange,
+                        accent = true,
+                    )
+                }
+            } else {
+                Column(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.effects_none_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 9.sp,
+                        color = FlowTextDim,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    )
+                }
+            }
         }
     }
 }

@@ -8,7 +8,10 @@
 
 package com.zyon.flow.edit
 
+import android.content.Context
 import android.os.Build
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.abs
 
@@ -46,6 +49,8 @@ data class ExportSettings(
     /** 70..100. Ignored for PNG. */
     val quality: Int = 95,
     val size: ExportSize = ExportSize.ORIGINAL,
+    /** When true, strip camera EXIF metadata from exported files. */
+    val stripExif: Boolean = false,
 ) {
     /**
      * Scale a bitmap down to the requested long edge. Returns the input when no
@@ -136,5 +141,187 @@ data class ExportSettings(
             }
             return x.coerceAtLeast(1)
         }
+    }
+}
+
+/** Named export preset bundling format/quality/size/EXIF and an optional crop aspect. */
+data class ExportProfile(
+    val id: String,
+    val name: String,
+    val settings: ExportSettings,
+    val aspect: CropRatio? = null,
+    val builtIn: Boolean = false,
+) {
+    /** Compact technical summary shown on chips (e.g. "JPEG 90% · 1080 px · 4:5 · No EXIF"). */
+    fun summary(): String {
+        val fmt = if (settings.format.usesQuality) {
+            "${settings.format.label} ${settings.quality}%"
+        } else {
+            settings.format.label
+        }
+        val parts = mutableListOf(fmt, settings.size.label)
+        aspect?.takeIf { it != CropRatio.ORIGINAL }?.let { parts += it.label }
+        if (settings.stripExif) parts += "No EXIF"
+        return parts.joinToString(" · ")
+    }
+}
+
+/** Built-in and user-saved [ExportProfile] presets backed by SharedPreferences JSON. */
+object ExportProfileStore {
+
+    private const val PREFS = "flow_export_profiles"
+    private const val KEY = "custom_profiles"
+
+    val BUILT_IN: List<ExportProfile> = listOf(
+        ExportProfile(
+            id = "builtin_original",
+            name = "Original · Full",
+            settings = ExportSettings(
+                format = ExportFormat.JPEG,
+                quality = 95,
+                size = ExportSize.ORIGINAL,
+                stripExif = false,
+            ),
+            aspect = null,
+            builtIn = true,
+        ),
+        ExportProfile(
+            id = "builtin_instagram_45",
+            name = "Instagram 4:5",
+            settings = ExportSettings(
+                format = ExportFormat.JPEG,
+                quality = 90,
+                size = ExportSize.PX_1080,
+                stripExif = true,
+            ),
+            aspect = CropRatio.PORTRAIT,
+            builtIn = true,
+        ),
+        ExportProfile(
+            id = "builtin_web_webp",
+            name = "Web · WebP",
+            settings = ExportSettings(
+                format = ExportFormat.WEBP,
+                quality = 85,
+                size = ExportSize.PX_2048,
+                stripExif = true,
+            ),
+            aspect = null,
+            builtIn = true,
+        ),
+    )
+
+    /** Built-in profiles followed by user-saved custom profiles. */
+    fun list(context: Context): List<ExportProfile> = BUILT_IN + loadCustom(context)
+
+    fun loadCustom(context: Context): List<ExportProfile> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+        return decodeList(raw)
+    }
+
+    /** Save a new custom export profile and return it. */
+    fun saveCustom(
+        context: Context,
+        name: String,
+        settings: ExportSettings,
+        aspect: CropRatio? = null,
+    ): ExportProfile {
+        val cleanName = name.trim().ifBlank { settings.format.label }
+        val profile = ExportProfile(
+            id = "custom_${System.currentTimeMillis()}",
+            name = cleanName,
+            settings = settings.copy(quality = settings.quality.coerceIn(70, 100)),
+            aspect = aspect,
+            builtIn = false,
+        )
+        save(context, profile)
+        return profile
+    }
+
+    /** Upsert a custom profile (ignoring built-in IDs) and return the full profile list. */
+    fun save(context: Context, profile: ExportProfile): List<ExportProfile> {
+        if (profile.builtIn || BUILT_IN.any { it.id == profile.id }) return list(context)
+        val clean = profile.copy(
+            name = profile.name.trim().ifBlank { profile.settings.format.label },
+            settings = profile.settings.copy(quality = profile.settings.quality.coerceIn(70, 100)),
+            builtIn = false,
+        )
+        val next = loadCustom(context).filterNot { it.id == clean.id } + clean
+        persistCustom(context, next)
+        return BUILT_IN + next
+    }
+
+    /** Delete a custom profile by ID (built-in profiles cannot be deleted). */
+    fun delete(context: Context, id: String): List<ExportProfile> {
+        if (BUILT_IN.any { it.id == id }) return list(context)
+        val next = loadCustom(context).filterNot { it.id == id }
+        persistCustom(context, next)
+        return BUILT_IN + next
+    }
+
+    private fun persistCustom(context: Context, profiles: List<ExportProfile>) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY, encodeList(profiles))
+            .apply()
+    }
+
+    // ---- pure JSON serialization (JVM-testable) ----
+
+    fun toJson(profile: ExportProfile): JSONObject = JSONObject().apply {
+        put("id", profile.id)
+        put("name", profile.name)
+        put("format", profile.settings.format.name)
+        put("quality", profile.settings.quality.coerceIn(70, 100))
+        put("size", profile.settings.size.name)
+        put("stripExif", profile.settings.stripExif)
+        put("aspect", profile.aspect?.name ?: JSONObject.NULL)
+        put("builtIn", profile.builtIn)
+    }
+
+    fun fromJson(obj: JSONObject): ExportProfile? = runCatching {
+        val id = obj.optString("id", "").trim()
+        val name = obj.optString("name", "").trim()
+        if (id.isEmpty() || name.isEmpty()) return@runCatching null
+        val format = runCatching {
+            ExportFormat.valueOf(obj.optString("format", ExportFormat.JPEG.name))
+        }.getOrDefault(ExportFormat.JPEG)
+        val quality = obj.optInt("quality", 95).coerceIn(70, 100)
+        val size = runCatching {
+            ExportSize.valueOf(obj.optString("size", ExportSize.ORIGINAL.name))
+        }.getOrDefault(ExportSize.ORIGINAL)
+        val stripExif = obj.optBoolean("stripExif", false)
+        val aspect = if (obj.isNull("aspect")) {
+            null
+        } else {
+            val rawAspect = obj.optString("aspect", "").trim()
+            if (rawAspect.isEmpty()) null else runCatching { CropRatio.valueOf(rawAspect) }.getOrNull()
+        }
+        ExportProfile(
+            id = id,
+            name = name,
+            settings = ExportSettings(
+                format = format,
+                quality = quality,
+                size = size,
+                stripExif = stripExif,
+            ),
+            aspect = aspect,
+            builtIn = obj.optBoolean("builtIn", false),
+        )
+    }.getOrNull()
+
+    fun encodeList(profiles: List<ExportProfile>): String = JSONArray().apply {
+        profiles.forEach { put(toJson(it)) }
+    }.toString()
+
+    fun decodeList(json: String?): List<ExportProfile> {
+        if (json.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(json)
+            (0 until arr.length()).mapNotNull { i ->
+                arr.optJSONObject(i)?.let { fromJson(it)?.copy(builtIn = false) }
+            }
+        }.getOrDefault(emptyList())
     }
 }

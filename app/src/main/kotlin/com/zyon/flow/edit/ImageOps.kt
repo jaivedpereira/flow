@@ -32,6 +32,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -71,20 +74,100 @@ data class RgbHistogram(
 object ImageOps {
 
     suspend fun load(context: Context, uri: Uri, maxDim: Int): Bitmap? = withContext(Dispatchers.IO) {
-        runCatching { loadUnsafe(context, uri, maxDim) }.getOrNull()
+        runCatching {
+            loadUnsafe(context, uri) { w, h -> fitLongEdge(w, h, maxDim) }
+        }.getOrNull()
     }
 
-    /** Throws on unreadable URIs; callers should use [load]. */
-    private fun loadUnsafe(context: Context, uri: Uri, maxDim: Int): Bitmap? {
+    /**
+     * Decode a photo for center-cropped thumbnails so the **short** edge reaches
+     * [minShortEdge] (never upscaling past the source) while keeping the longest
+     * edge at or below [maxLongEdge] to bound memory on panoramic images.
+     */
+    suspend fun loadForCrop(
+        context: Context,
+        uri: Uri,
+        minShortEdge: Int,
+        maxLongEdge: Int,
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        runCatching {
+            loadUnsafe(context, uri) { w, h -> cropTargetSize(w, h, minShortEdge, maxLongEdge) }
+        }.getOrNull()
+    }
+
+    /** Target dimensions that fit the longest edge within [maxDim] without upscaling. */
+    internal fun fitLongEdge(srcW: Int, srcH: Int, maxDim: Int): Pair<Int, Int> {
+        if (srcW <= 0 || srcH <= 0 || maxDim <= 0) {
+            return srcW.coerceAtLeast(1) to srcH.coerceAtLeast(1)
+        }
+        val longSide = maxOf(srcW, srcH)
+        if (longSide <= maxDim) return srcW to srcH
+        val scale = maxDim.toFloat() / longSide
+        return (srcW * scale).roundToInt().coerceIn(1, srcW) to
+            (srcH * scale).roundToInt().coerceIn(1, srcH)
+    }
+
+    /**
+     * Target dimensions for `ContentScale.Crop` tiles: aims for the short edge
+     * to be at least [minShortEdge], never upscales past `(srcW, srcH)`, and
+     * caps the longest edge at [maxLongEdge].
+     */
+    internal fun cropTargetSize(
+        srcW: Int,
+        srcH: Int,
+        minShortEdge: Int,
+        maxLongEdge: Int,
+    ): Pair<Int, Int> {
+        if (srcW <= 0 || srcH <= 0) {
+            return srcW.coerceAtLeast(1) to srcH.coerceAtLeast(1)
+        }
+        val safeMinShort = minShortEdge.coerceAtLeast(1)
+        val safeMaxLong = maxLongEdge.coerceAtLeast(safeMinShort)
+        val shortSide = min(srcW, srcH)
+        val longSide = maxOf(srcW, srcH)
+        val scale = minOf(
+            1f,
+            safeMinShort.toFloat() / shortSide,
+            safeMaxLong.toFloat() / longSide,
+        )
+        if (scale >= 1f) return srcW to srcH
+        return (srcW * scale).roundToInt().coerceIn(1, srcW) to
+            (srcH * scale).roundToInt().coerceIn(1, srcH)
+    }
+
+    /** Largest power-of-two `inSampleSize` that never under-decodes either target axis. */
+    internal fun computeSampleSize(srcW: Int, srcH: Int, targetW: Int, targetH: Int): Int {
+        if (srcW <= 0 || srcH <= 0 || targetW <= 0 || targetH <= 0) return 1
+        var sample = 1
+        var w = srcW
+        var h = srcH
+        while (w / 2 >= targetW && h / 2 >= targetH) {
+            sample *= 2
+            w /= 2
+            h /= 2
+        }
+        return sample
+    }
+
+    /** Throws on unreadable URIs; callers should use [load] or [loadForCrop]. */
+    private fun loadUnsafe(
+        context: Context,
+        uri: Uri,
+        targetSize: (Int, Int) -> Pair<Int, Int>,
+    ): Bitmap? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val decoded = runCatching { loadWithImageDecoder(context, uri, maxDim) }.getOrNull()
+            val decoded = runCatching { loadWithImageDecoder(context, uri, targetSize) }.getOrNull()
             if (decoded != null) return decoded
         }
-        return loadWithBitmapFactory(context, uri, maxDim)
+        return loadWithBitmapFactory(context, uri, targetSize)
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.P)
-    private fun loadWithImageDecoder(context: Context, uri: Uri, maxDim: Int): Bitmap {
+    private fun loadWithImageDecoder(
+        context: Context,
+        uri: Uri,
+        targetSize: (Int, Int) -> Pair<Int, Int>,
+    ): Bitmap {
         val source = if (uri.scheme == "file" && uri.path != null) {
             ImageDecoder.createSource(File(uri.path!!))
         } else {
@@ -96,12 +179,9 @@ object ImageOps {
             decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
             val w = info.size.width
             val h = info.size.height
-            if (w > maxDim || h > maxDim) {
-                val scale = min(maxDim.toFloat() / w, maxDim.toFloat() / h)
-                decoder.setTargetSize(
-                    (w * scale).toInt().coerceAtLeast(1),
-                    (h * scale).toInt().coerceAtLeast(1),
-                )
+            val (tw, th) = targetSize(w, h)
+            if (tw < w || th < h) {
+                decoder.setTargetSize(tw.coerceAtLeast(1), th.coerceAtLeast(1))
             }
         }
         if (decoded.config == Bitmap.Config.ARGB_8888) return decoded
@@ -110,19 +190,17 @@ object ImageOps {
         return copy
     }
 
-    private fun loadWithBitmapFactory(context: Context, uri: Uri, maxDim: Int): Bitmap? {
+    private fun loadWithBitmapFactory(
+        context: Context,
+        uri: Uri,
+        targetSize: (Int, Int) -> Pair<Int, Int>,
+    ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
-        var sample = 1
-        var w = bounds.outWidth
-        var h = bounds.outHeight
-        while (w / 2 >= maxDim || h / 2 >= maxDim) {
-            sample *= 2
-            w /= 2
-            h /= 2
-        }
+        val (targetW, targetH) = targetSize(bounds.outWidth, bounds.outHeight)
+        val sample = computeSampleSize(bounds.outWidth, bounds.outHeight, targetW, targetH)
 
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sample
@@ -131,7 +209,14 @@ object ImageOps {
         val decoded = context.contentResolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, opts)
         } ?: return null
-        return applyExifOrientation(context, uri, decoded)
+        val oriented = applyExifOrientation(context, uri, decoded)
+        val (exactW, exactH) = targetSize(oriented.width, oriented.height)
+        if (oriented.width > exactW || oriented.height > exactH) {
+            val scaled = Bitmap.createScaledBitmap(oriented, exactW, exactH, true)
+            if (scaled !== oriented) oriented.recycle()
+            return scaled
+        }
+        return oriented
     }
 
     private fun applyExifOrientation(context: Context, uri: Uri, src: Bitmap): Bitmap {
@@ -172,6 +257,145 @@ object ImageOps {
     }
 
     /**
+     * Produce an editor preview frame that stays sharp under tight crops or
+     * straighten angles: when [fullSrc] is available and [transform] is non-identity,
+     * crop/transform from [fullSrc] first and fit the result to [maxDim] (never upscaling).
+     */
+    fun cropPreview(
+        fullSrc: Bitmap?,
+        previewSrc: Bitmap,
+        transform: Transform,
+        maxDim: Int,
+    ): Bitmap {
+        if (transform.isIdentity) return previewSrc
+        val source = fullSrc ?: previewSrc
+        if (source.width <= 0 || source.height <= 0) return previewSrc
+        val cropped = Geometry.apply(source, transform)
+        val (tw, th) = fitLongEdge(cropped.width, cropped.height, maxDim)
+        if (tw >= cropped.width && th >= cropped.height) return cropped
+        val scaled = Bitmap.createScaledBitmap(cropped, tw, th, true)
+        if (scaled !== cropped && cropped !== source) cropped.recycle()
+        return scaled
+    }
+
+    /**
+     * Read camera & exposure metadata for EXIF frames. Always returns an empty
+     * [ExifInfo] safely if the source has no EXIF or cannot be read.
+     */
+    fun readExif(context: Context, uri: Uri): ExifInfo = runCatching {
+        val exif = if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
+            ExifInterface(uri.path!!)
+        } else {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                ExifInterface(stream)
+            }
+        } ?: return ExifInfo()
+
+        val iso = exif.getAttribute("PhotographicSensitivity")
+            ?.takeIf { it.isNotBlank() }
+            ?: exif.getAttribute("ISOSpeedRatings")
+        formatExifInfo(
+            make = exif.getAttribute(ExifInterface.TAG_MAKE),
+            model = exif.getAttribute(ExifInterface.TAG_MODEL),
+            lensModel = exif.getAttribute("LensModel"),
+            focalLength = exif.getAttribute(ExifInterface.TAG_FOCAL_LENGTH),
+            focalLength35 = exif.getAttribute(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM),
+            fNumber = exif.getAttribute(ExifInterface.TAG_F_NUMBER),
+            exposureTime = exif.getAttribute(ExifInterface.TAG_EXPOSURE_TIME),
+            iso = iso,
+            dateTimeOriginal = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+                ?: exif.getAttribute(ExifInterface.TAG_DATETIME),
+        )
+    }.getOrDefault(ExifInfo())
+
+    /** Pure-Kotlin EXIF formatter shared by [readExif] and JVM unit tests. */
+    internal fun formatExifInfo(
+        make: String? = null,
+        model: String? = null,
+        lensModel: String? = null,
+        focalLength: String? = null,
+        focalLength35: String? = null,
+        fNumber: String? = null,
+        exposureTime: String? = null,
+        iso: String? = null,
+        dateTimeOriginal: String? = null,
+    ): ExifInfo {
+        val cleanMake = make?.trim().orEmpty()
+        val cleanModel = model?.trim().orEmpty()
+        val camera = when {
+            cleanMake.isBlank() -> cleanModel
+            cleanModel.isBlank() -> cleanMake
+            cleanModel.startsWith(cleanMake, ignoreCase = true) -> cleanModel
+            else -> "$cleanMake $cleanModel"
+        }
+
+        val lens = lensModel?.trim().orEmpty()
+
+        val focalVal = parseExifNumber(focalLength35)?.takeIf { it > 0.0 }
+            ?: parseExifNumber(focalLength)?.takeIf { it > 0.0 }
+        val focalStr = focalVal?.let { v ->
+            val rounded = v.roundToInt()
+            if (abs(v - rounded) < 0.05) "${rounded}mm" else String.format(Locale.US, "%.1fmm", v)
+        }
+
+        val fVal = parseExifNumber(fNumber)?.takeIf { it > 0.0 }
+        val apertureStr = fVal?.let { v ->
+            val rounded = v.roundToInt()
+            if (abs(v - rounded) < 0.05) "f/$rounded" else String.format(Locale.US, "f/%.1f", v)
+        }
+
+        val expVal = parseExifNumber(exposureTime)?.takeIf { it > 0.0 }
+        val shutterStr = expVal?.let { t ->
+            if (t < 0.5) {
+                val denom = (1.0 / t).roundToInt().coerceAtLeast(1)
+                "1/${denom}s"
+            } else {
+                val rounded = t.roundToInt()
+                if (abs(t - rounded) < 0.05) "${rounded}s" else String.format(Locale.US, "%.1fs", t)
+            }
+        }
+
+        val isoInt = iso?.trim()
+            ?.split(',', ' ', ';')
+            ?.firstOrNull { it.isNotBlank() }
+            ?.toIntOrNull()
+            ?.takeIf { it > 0 }
+        val isoStr = isoInt?.let { "ISO $it" }
+
+        val settings = listOfNotNull(focalStr, apertureStr, shutterStr, isoStr).joinToString(" · ")
+        val date = formatExifDate(dateTimeOriginal)
+
+        return ExifInfo(
+            camera = camera,
+            lens = lens,
+            settings = settings,
+            date = date,
+        )
+    }
+
+    internal fun parseExifNumber(raw: String?): Double? {
+        val s = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val slash = s.indexOf('/')
+        if (slash > 0) {
+            val num = s.substring(0, slash).trim().toDoubleOrNull() ?: return null
+            val den = s.substring(slash + 1).trim().toDoubleOrNull() ?: return null
+            if (den == 0.0) return null
+            return num / den
+        }
+        return s.toDoubleOrNull()
+    }
+
+    private fun formatExifDate(raw: String?): String {
+        val s = raw?.trim().orEmpty()
+        if (s.length < 10) return ""
+        val y = s.substring(0, 4)
+        val m = s.substring(5, 7)
+        val d = s.substring(8, 10)
+        if (!y.all { it.isDigit() } || !m.all { it.isDigit() } || !d.all { it.isDigit() }) return ""
+        return "$y.$m.$d"
+    }
+
+    /**
      * Full pipeline. Returns a new bitmap owned by the caller.
      *
      * The pipeline holds several full-frame buffers at once (unsharp masking
@@ -187,14 +411,39 @@ object ImageOps {
         withFinish: Boolean = true,
         /** Resolves a cube key for layer CUBE entries. */
         lutResolver: ((String) -> Lut?)? = null,
+        exifInfo: ExifInfo? = null,
+        layerMasks: Map<Long, MaskData> = emptyMap(),
+        skipGeometry: Boolean = false,
     ): Bitmap = try {
-        renderInternal(src, state, lut, mask, customTypeface, withFinish, lutResolver)
+        renderInternal(
+            src = src,
+            state = state,
+            lut = lut,
+            mask = mask,
+            customTypeface = customTypeface,
+            withFinish = withFinish,
+            lutResolver = lutResolver,
+            exifInfo = exifInfo,
+            layerMasks = layerMasks,
+            skipGeometry = skipGeometry,
+        )
     } catch (oom: OutOfMemoryError) {
         val halfW = (src.width / 2).coerceAtLeast(1)
         val halfH = (src.height / 2).coerceAtLeast(1)
         val half = Bitmap.createScaledBitmap(src, halfW, halfH, true)
         try {
-            val small = renderInternal(half, state, lut, mask, customTypeface, withFinish, lutResolver)
+            val small = renderInternal(
+                src = half,
+                state = state,
+                lut = lut,
+                mask = mask,
+                customTypeface = customTypeface,
+                withFinish = withFinish,
+                lutResolver = lutResolver,
+                exifInfo = exifInfo,
+                layerMasks = layerMasks,
+                skipGeometry = skipGeometry,
+            )
             // Preserve aspect ratio if geometry (rotation/crop) changed dimensions.
             val targetW = (small.width.toLong() * src.width / half.width).toInt().coerceAtLeast(1)
             val targetH = (small.height.toLong() * src.height / half.height).toInt().coerceAtLeast(1)
@@ -208,6 +457,37 @@ object ImageOps {
         }
     }
 
+    /** Convenience entry point for the expensive look stages without the finish tail. */
+    fun applyLook(
+        src: Bitmap,
+        state: EditState,
+        lut: Lut? = null,
+        mask: MaskData? = null,
+        customTypeface: ((String?, Boolean) -> android.graphics.Typeface?)? = null,
+        lutResolver: ((String) -> Lut?)? = null,
+        layerMasks: Map<Long, MaskData> = emptyMap(),
+        skipGeometry: Boolean = false,
+    ): Bitmap = render(
+        src = src,
+        state = state,
+        lut = lut,
+        mask = mask,
+        customTypeface = customTypeface,
+        withFinish = false,
+        lutResolver = lutResolver,
+        layerMasks = layerMasks,
+        skipGeometry = skipGeometry,
+    )
+
+    private fun snapshotLayerMasks(layerMasks: Map<Long, MaskData>): Map<Long, MaskData> {
+        if (layerMasks.isEmpty()) return emptyMap()
+        val out = HashMap<Long, MaskData>(layerMasks.size)
+        for ((id, m) in layerMasks) {
+            if (m.hasContent()) out[id] = m.snapshot()
+        }
+        return out
+    }
+
     private fun renderInternal(
         src: Bitmap,
         state: EditState,
@@ -216,15 +496,19 @@ object ImageOps {
         customTypeface: ((String?, Boolean) -> android.graphics.Typeface?)? = null,
         withFinish: Boolean = true,
         lutResolver: ((String) -> Lut?)? = null,
+        exifInfo: ExifInfo? = null,
+        layerMasks: Map<Long, MaskData> = emptyMap(),
+        skipGeometry: Boolean = false,
     ): Bitmap {
         if (src.width <= 0 || src.height <= 0) return src
         val preset = state.preset
         val adj = state.adjustments
         val safeMask = if (state.useMask && mask != null && mask.hasContent()) mask.snapshot() else null
+        val safeLayerMasks = snapshotLayerMasks(layerMasks)
         val maskAdjustments = safeMask != null && state.maskTarget != MaskTarget.EFFECT
         val maskEffect = safeMask != null && state.maskTarget != MaskTarget.ADJUSTMENTS
 
-        var work = Geometry.apply(src, state.transform)
+        var work = if (skipGeometry) src else Geometry.apply(src, state.transform)
 
         // Spot removal runs on the corrected frame, before any look is applied, so
         // the patches get graded along with the rest of the photo.
@@ -358,28 +642,63 @@ object ImageOps {
             for (idx in 0..lastAdjIndex) {
                 val layer = state.layers[idx]
                 if (!layer.isRenderable) continue
-                work = applySingleLayer(work, src, layer, customTypeface, lutResolver)
+                work = applySingleLayer(
+                    work = work,
+                    protectedSrc = src,
+                    layer = layer,
+                    customTypeface = customTypeface,
+                    lutResolver = lutResolver,
+                    layerMask = safeLayerMasks[layer.id],
+                )
             }
         }
 
         if (!withFinish) return work
 
-        return applyFinishTail(work, src, state, customTypeface, startLayerIndex = lastAdjIndex + 1)
+        return applyFinishTail(
+            initial = work,
+            protectedSrc = src,
+            state = state,
+            customTypeface = customTypeface,
+            startLayerIndex = lastAdjIndex + 1,
+            exifInfo = exifInfo,
+            layerMasks = safeLayerMasks,
+        )
     }
 
     /**
      * Runs only the cheap tail of the pipeline (vignette, grain, top content
-     * layers, base overlays, border) on a frame that already went through the
-     * expensive stages.
+     * layers, base overlays, border/EXIF frame) on a frame that already went
+     * through the expensive stages.
      */
     fun applyFinish(
         src: Bitmap,
         state: EditState,
         customTypeface: ((String?, Boolean) -> android.graphics.Typeface?)? = null,
+        exifInfo: ExifInfo? = null,
+        layerMasks: Map<Long, MaskData> = emptyMap(),
     ): Bitmap {
         if (src.width <= 0 || src.height <= 0) return src
         val lastAdjIndex = state.layers.indexOfLast { it.content.isAdjustment && it.isRenderable }
-        return applyFinishTail(src, src, state, customTypeface, startLayerIndex = lastAdjIndex + 1)
+        return applyFinishTail(
+            initial = src,
+            protectedSrc = src,
+            state = state,
+            customTypeface = customTypeface,
+            startLayerIndex = lastAdjIndex + 1,
+            exifInfo = exifInfo,
+            layerMasks = snapshotLayerMasks(layerMasks),
+        )
+    }
+
+    private fun resolveLutBadgeName(state: EditState): String? {
+        state.customLutName?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
+        state.lutKey?.trim()?.takeIf { it.isNotBlank() }?.let { return it.uppercase(Locale.US) }
+        state.layers.firstOrNull { it.content == LayerContent.CUBE && it.isRenderable }?.let { layer ->
+            (layer.lutName ?: layer.lutKey)?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        if (state.presetId != "original") return state.preset.name
+        return null
     }
 
     private fun applyFinishTail(
@@ -388,6 +707,8 @@ object ImageOps {
         state: EditState,
         customTypeface: ((String?, Boolean) -> android.graphics.Typeface?)?,
         startLayerIndex: Int,
+        exifInfo: ExifInfo? = null,
+        layerMasks: Map<Long, MaskData> = emptyMap(),
     ): Bitmap {
         val preset = state.preset
         val adj = state.adjustments
@@ -409,7 +730,14 @@ object ImageOps {
         }
 
         if (grain > 0.001f) {
-            val grained = applyGrain(work, grain)
+            val grained = applyGrain(
+                src = work,
+                amount = grain,
+                grainSize = adj.grainSize,
+                grainRoughness = adj.grainRoughness,
+                grainColor = adj.grainColor,
+                grainShadows = adj.grainShadows,
+            )
             if (grained !== work) {
                 if (work !== protectedSrc) work.recycle()
                 work = grained
@@ -417,7 +745,7 @@ object ImageOps {
         }
 
         // Base overlays first, then content layers above the last adjustment layer,
-        // respecting each layer's blend mode and opacity.
+        // respecting each layer's blend mode, opacity and per-layer mask.
         if (!state.overlays.isEmpty) {
             val baseOv = state.overlays.apply(work, customTypeface)
             if (baseOv !== work) {
@@ -429,12 +757,20 @@ object ImageOps {
             for (idx in startLayerIndex until state.layers.size) {
                 val layer = state.layers[idx]
                 if (!layer.isRenderable || layer.content.isAdjustment) continue
-                work = applySingleLayer(work, protectedSrc, layer, customTypeface, lutResolver = null)
+                work = applySingleLayer(
+                    work = work,
+                    protectedSrc = protectedSrc,
+                    layer = layer,
+                    customTypeface = customTypeface,
+                    lutResolver = null,
+                    layerMask = layerMasks[layer.id],
+                )
             }
         }
 
         if (!state.border.isNone) {
-            val framed = state.border.apply(work)
+            val lutBadge = if (state.border.showLutName) resolveLutBadgeName(state) else null
+            val framed = state.border.apply(work, exifInfo = exifInfo, lutName = lutBadge)
             if (framed !== work) {
                 if (work !== protectedSrc) work.recycle()
                 work = framed
@@ -444,13 +780,14 @@ object ImageOps {
         return work
     }
 
-    /** Apply a single renderable layer (adjustment or content) with its blend mode and opacity. */
+    /** Apply a single renderable layer (adjustment or content) with its blend mode, opacity and optional mask. */
     private fun applySingleLayer(
         work: Bitmap,
         protectedSrc: Bitmap,
         layer: PhotoLayer,
         customTypeface: ((String?, Boolean) -> android.graphics.Typeface?)?,
         lutResolver: ((String) -> Lut?)?,
+        layerMask: MaskData? = null,
     ): Bitmap {
         val op = layer.opacity.coerceIn(0f, 1f)
         if (op <= 0.004f) return work
@@ -459,13 +796,13 @@ object ImageOps {
         return when (layer.content) {
             LayerContent.CUBE -> {
                 val cube = layer.lutKey?.let { lutResolver?.invoke(it) } ?: return work
-                if (layer.blendMode.isNormal) {
+                if (layer.blendMode.isNormal && layerMask == null) {
                     val cubed = Lut.apply(work, cube, layer.strength)
                     if (!isBase && cubed !== work) work.recycle()
                     cubed
                 } else {
                     val full = Lut.apply(work, cube, 1f)
-                    val mixed = blendWithMask(work, full, null, layer.strength, layer.blendMode)
+                    val mixed = blendWithMask(work, full, layerMask, layer.strength, layer.blendMode)
                     if (full !== mixed && full !== work && full !== protectedSrc) full.recycle()
                     if (!isBase && mixed !== work) work.recycle()
                     mixed
@@ -473,7 +810,7 @@ object ImageOps {
             }
 
             LayerContent.COLOUR -> {
-                val graded = applyColourLayer(work, layer.adjustments, op, layer.blendMode)
+                val graded = applyColourLayer(work, layer.adjustments, op, layer.blendMode, layerMask)
                 if (!isBase && graded !== work) work.recycle()
                 graded
             }
@@ -481,7 +818,7 @@ object ImageOps {
             LayerContent.EFFECT -> {
                 val effect = Effects.byId(layer.effectId)
                 val full = effect.apply(work, 1f, layer.effectParam)
-                val applied = blendWithMask(work, full, null, layer.strength, layer.blendMode)
+                val applied = blendWithMask(work, full, layerMask, layer.strength, layer.blendMode)
                 if (full !== applied && full !== work && full !== protectedSrc) full.recycle()
                 if (!isBase && applied !== work) work.recycle()
                 applied
@@ -490,14 +827,14 @@ object ImageOps {
             LayerContent.TEXT -> {
                 val t = layer.text ?: return work
                 if (t.isBlank()) return work
-                if (layer.blendMode.isNormal) {
+                if (layer.blendMode.isNormal && layerMask == null) {
                     val scaled = if (op < 0.999f) t.copy(opacity = t.opacity * op) else t
                     val drawn = Overlays(texts = listOf(scaled)).apply(work, customTypeface)
                     if (!isBase && drawn !== work) work.recycle()
                     drawn
                 } else {
                     val ov = Overlays(texts = listOf(t)).renderTransparent(work.width, work.height, customTypeface)
-                    val mixed = blendAlphaOverlay(work, ov, layer.blendMode, op)
+                    val mixed = blendAlphaOverlay(work, ov, layer.blendMode, op, layerMask)
                     ov.recycle()
                     if (!isBase && mixed !== work) work.recycle()
                     mixed
@@ -507,14 +844,14 @@ object ImageOps {
             LayerContent.STICKER -> {
                 val s = layer.sticker ?: return work
                 if (!s.visible) return work
-                if (layer.blendMode.isNormal) {
+                if (layer.blendMode.isNormal && layerMask == null) {
                     val scaled = if (op < 0.999f) s.copy(opacity = s.opacity * op) else s
                     val drawn = Overlays(stickers = listOf(scaled)).apply(work, customTypeface)
                     if (!isBase && drawn !== work) work.recycle()
                     drawn
                 } else {
                     val ov = Overlays(stickers = listOf(s)).renderTransparent(work.width, work.height, customTypeface)
-                    val mixed = blendAlphaOverlay(work, ov, layer.blendMode, op)
+                    val mixed = blendAlphaOverlay(work, ov, layer.blendMode, op, layerMask)
                     ov.recycle()
                     if (!isBase && mixed !== work) work.recycle()
                     mixed
@@ -549,13 +886,14 @@ object ImageOps {
 
     /**
      * Apply a manual grade as a layer: matrix, tone, detail, vignette and grain,
-     * blended over [src] using [blendMode] and [opacity].
+     * blended over [src] using [blendMode], [opacity] and optional [layerMask].
      */
     private fun applyColourLayer(
         src: Bitmap,
         adj: Adjustments,
         opacity: Float,
         blendMode: LayerBlendMode = LayerBlendMode.NORMAL,
+        layerMask: MaskData? = null,
     ): Bitmap {
         if (!adj.hasAnyChange() || opacity <= 0.004f) return src
         var work = src
@@ -593,15 +931,22 @@ object ImageOps {
         }
         val gr = (adj.grain * 0.8f).coerceIn(0f, 1f)
         if (gr > 0.001f) {
-            val grained = applyGrain(work, gr)
+            val grained = applyGrain(
+                src = work,
+                amount = gr,
+                grainSize = adj.grainSize,
+                grainRoughness = adj.grainRoughness,
+                grainColor = adj.grainColor,
+                grainShadows = adj.grainShadows,
+            )
             if (grained !== work) {
                 if (work !== src) work.recycle()
                 work = grained
             }
         }
         if (work === src) return src
-        return if (blendMode.isNormal && opacity >= 0.999f) work else {
-            val mixed = blendWithMask(src, work, null, opacity, blendMode)
+        return if (layerMask == null && blendMode.isNormal && opacity >= 0.999f) work else {
+            val mixed = blendWithMask(src, work, layerMask, opacity, blendMode)
             if (mixed !== work) work.recycle()
             mixed
         }
@@ -803,29 +1148,65 @@ object ImageOps {
         }
     }
 
-    /**
-     * Film grain. Zero-mean additive per-channel noise around the original value,
-     * with subtle independent chroma noise so the texture reads like film stock
-     * rather than digital banding. 0 is clean, 1 is roughly ISO 3200.
-     */
-    private fun applyGrain(src: Bitmap, amount: Float): Bitmap {
-        val w = src.width
-        val h = src.height
-        if (w <= 0 || h <= 0) return src
-        val px = IntArray(w * h)
-        src.getPixels(px, 0, w, 0, 0, w, h)
+    /** Multi-pixel grain cluster scale in pixels (`1.0..3.0px`). */
+    internal fun grainClusterScale(grainSize: Float): Float =
+        1f + grainSize.coerceIn(0f, 1f) * 2f
 
+    /**
+     * Tonal weighting for analog film grain: at `grainShadows = 0` grain is
+     * uniform across tones; as `grainShadows -> 1` highlights stay clean while
+     * shadows and midtones keep full film texture.
+     */
+    internal fun grainShadowWeight(luma01: Float, grainShadows: Float): Float {
+        val l = luma01.coerceIn(0f, 1f)
+        val s = grainShadows.coerceIn(0f, 1f)
+        val shadowProfile = (1f - l * l * 0.85f).coerceIn(0.15f, 1f)
+        return (1f - s) + s * shadowProfile
+    }
+
+    /**
+     * Pure-Kotlin advanced analog film grain pass operating in-place on ARGB pixels.
+     *
+     * - [grainSize] (`0..1`): multi-pixel grain cluster scale (`1..3px`) via 2D bilinear sampling.
+     * - [grainRoughness] (`0..1`): blends smooth Gaussian-like grain vs clumped high-variance texture.
+     * - [grainColor] (`0..1`): blends monochrome silver-halide (`0`) vs per-channel RGB chroma noise (`1`).
+     * - [grainShadows] (`0..1`): weights grain toward shadows/midtones with cleaner highlights.
+     */
+    internal fun applyGrainToPixels(
+        px: IntArray,
+        w: Int,
+        h: Int,
+        amount: Float,
+        grainSize: Float = 0.5f,
+        grainRoughness: Float = 0.5f,
+        grainColor: Float = 0f,
+        grainShadows: Float = 0.5f,
+    ) {
         val amt = amount.coerceIn(0f, 1f)
-        val swing = 48f * amt
-        val tilePx = noiseTilePixels()
-        val scale = swing / 128f
-        val scaleR = scale * 0.30f
-        val scaleB = scale * 0.38f
+        if (amt <= 0.001f || w <= 0 || h <= 0) return
+
+        val tile = grainTile()
+        val scale = grainClusterScale(grainSize)
+        val invScale = 1f / scale
+        val rough = grainRoughness.coerceIn(0f, 1f)
+        val invRough = 1f - rough
+        val colorAmt = grainColor.coerceIn(0f, 1f)
+        val shadowsAmt = grainShadows.coerceIn(0f, 1f)
+        val baseSwing = 54f * amt
+        val inv255 = 1f / 255f
+        val useBilinear = scale > 1.02f
 
         for (y in 0 until h) {
             val row = y * w
-            val ty = ((y * 131) and 255) shl 8
-            val xOff = (y * 37) and 255
+            val sy = y * invScale
+            val y0 = floor(sy).toInt() and 255
+            val y1 = (y0 + 1) and 255
+            val fy = sy - floor(sy)
+            val ty0 = y0 shl 8
+            val ty1 = y1 shl 8
+            val fineTy = ((y * 131) and 255) shl 8
+            val fineXOff = (y * 37) and 255
+
             for (x in 0 until w) {
                 val i = row + x
                 val p = px[i]
@@ -833,21 +1214,84 @@ object ImageOps {
                 val g = (p shr 8) and 0xFF
                 val b = p and 0xFF
 
-                val n = tilePx[ty + ((x + xOff) and 255)]
-                val base = ((n shr 16) and 0xFF) - 128     // zero-mean luma noise
-                val chroma = ((n shr 8) and 0xFF) - 128    // independent zero-mean chroma noise
+                val nLuma: Float
+                val nClump: Float
+                val nCr: Float
+                val nCb: Float
 
-                val luma = (base * scale).roundToInt()
-                val dr = (chroma * scaleR).roundToInt()
-                val db = (-chroma * scaleB).roundToInt()
+                if (!useBilinear) {
+                    val idx = fineTy + ((x + fineXOff) and 255)
+                    nLuma = tile.luma[idx]
+                    nClump = tile.clump[idx]
+                    nCr = tile.chromaR[idx]
+                    nCb = tile.chromaB[idx]
+                } else {
+                    val sx = x * invScale
+                    val x0 = floor(sx).toInt() and 255
+                    val x1 = (x0 + 1) and 255
+                    val fx = sx - floor(sx)
+                    val i00 = ty0 + x0
+                    val i10 = ty0 + x1
+                    val i01 = ty1 + x0
+                    val i11 = ty1 + x1
+                    val w00 = (1f - fx) * (1f - fy)
+                    val w10 = fx * (1f - fy)
+                    val w01 = (1f - fx) * fy
+                    val w11 = fx * fy
+                    nLuma = tile.luma[i00] * w00 + tile.luma[i10] * w10 + tile.luma[i01] * w01 + tile.luma[i11] * w11
+                    nClump = tile.clump[i00] * w00 + tile.clump[i10] * w10 + tile.clump[i01] * w01 + tile.clump[i11] * w11
+                    nCr = tile.chromaR[i00] * w00 + tile.chromaR[i10] * w10 + tile.chromaR[i01] * w01 + tile.chromaR[i11] * w11
+                    nCb = tile.chromaB[i00] * w00 + tile.chromaB[i10] * w10 + tile.chromaB[i01] * w01 + tile.chromaB[i11] * w11
+                }
 
-                val nr = (r + luma + dr).coerceIn(0, 255)
-                val ng = (g + luma).coerceIn(0, 255)
-                val nb = (b + luma + db).coerceIn(0, 255)
+                // Smooth Gaussian-like vs clumped high-variance silver halide.
+                val smoothSample = nLuma * 0.72f
+                val clumpedSample = (nLuma * 0.90f + nClump * 0.95f) * (1f + 0.45f * abs(nClump))
+                val lumaSample = smoothSample * invRough + clumpedSample * rough
+
+                val luma01 = (r * 0.299f + g * 0.587f + b * 0.114f) * inv255
+                val amp = baseSwing * grainShadowWeight(luma01, shadowsAmt)
+                val lumaDelta = lumaSample * amp
+
+                val nr: Int
+                val ng: Int
+                val nb: Int
+                if (colorAmt <= 0.001f) {
+                    val d = lumaDelta.roundToInt()
+                    nr = (r + d).coerceIn(0, 255)
+                    ng = (g + d).coerceIn(0, 255)
+                    nb = (b + d).coerceIn(0, 255)
+                } else {
+                    val cAmp = amp * colorAmt * 0.72f
+                    val cr = nCr * cAmp
+                    val cb = nCb * cAmp
+                    val cg = -(cr + cb) * 0.5f
+                    nr = (r + (lumaDelta + cr).roundToInt()).coerceIn(0, 255)
+                    ng = (g + (lumaDelta + cg).roundToInt()).coerceIn(0, 255)
+                    nb = (b + (lumaDelta + cb).roundToInt()).coerceIn(0, 255)
+                }
                 px[i] = (p and 0xFF000000.toInt()) or (nr shl 16) or (ng shl 8) or nb
             }
         }
+    }
 
+    /**
+     * Analog film grain bitmap wrapper around [applyGrainToPixels].
+     */
+    private fun applyGrain(
+        src: Bitmap,
+        amount: Float,
+        grainSize: Float = 0.5f,
+        grainRoughness: Float = 0.5f,
+        grainColor: Float = 0f,
+        grainShadows: Float = 0.5f,
+    ): Bitmap {
+        val w = src.width
+        val h = src.height
+        if (w <= 0 || h <= 0) return src
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        applyGrainToPixels(px, w, h, amount, grainSize, grainRoughness, grainColor, grainShadows)
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         out.setPixels(px, 0, w, 0, 0, w, h)
         return out
@@ -863,39 +1307,117 @@ object ImageOps {
 
     // ---- grain tile ------------------------------------------------------
 
-    @Volatile
-    private var noisePxCache: IntArray? = null
+    private class GrainTile(
+        val luma: FloatArray,
+        val clump: FloatArray,
+        val chromaR: FloatArray,
+        val chromaB: FloatArray,
+    )
 
-    private fun noiseTilePixels(): IntArray {
-        noisePxCache?.let { return it }
+    @Volatile
+    private var grainTileCache: GrainTile? = null
+
+    private fun grainTile(): GrainTile {
+        grainTileCache?.let { return it }
         return synchronized(this) {
-            noisePxCache?.let { return@synchronized it }
+            grainTileCache?.let { return@synchronized it }
+            val size = 256
+            val n = size * size
             val rnd = Random(1337)
-            // Independent zero-mean bell-shaped noise centred at 128 in R (luma) and G (chroma).
-            IntArray(256 * 256) {
-                val lumaNoise = (rnd.nextInt(128) + rnd.nextInt(128)).coerceIn(0, 255)
-                val chromaNoise = (rnd.nextInt(128) + rnd.nextInt(128)).coerceIn(0, 255)
-                (0xFF shl 24) or (lumaNoise shl 16) or (chromaNoise shl 8) or lumaNoise
-            }.also { noisePxCache = it }
+            val luma = FloatArray(n)
+            val rawClump = FloatArray(n)
+            val chromaR = FloatArray(n)
+            val chromaB = FloatArray(n)
+
+            fun gaussianApprox(): Float =
+                ((rnd.nextFloat() + rnd.nextFloat() + rnd.nextFloat()) / 1.5f) - 1f
+
+            for (i in 0 until n) {
+                luma[i] = gaussianApprox()
+                rawClump[i] = gaussianApprox()
+                chromaR[i] = gaussianApprox()
+                chromaB[i] = gaussianApprox()
+            }
+
+            // Seamless 3x3 wrap blur on rawClump creates organic silver-halide grain clumps.
+            val clump = FloatArray(n)
+            for (y in 0 until size) {
+                val ym = ((y - 1) and 255) shl 8
+                val y0 = y shl 8
+                val yp = ((y + 1) and 255) shl 8
+                for (x in 0 until size) {
+                    val xm = (x - 1) and 255
+                    val xp = (x + 1) and 255
+                    val sum = rawClump[ym + xm] + rawClump[ym + x] + rawClump[ym + xp] +
+                        rawClump[y0 + xm] + rawClump[y0 + x] * 2f + rawClump[y0 + xp] +
+                        rawClump[yp + xm] + rawClump[yp + x] + rawClump[yp + xp]
+                    // Normalize so blurred clump retains ~unit peak amplitude.
+                    clump[y0 + x] = (sum * 0.22f).coerceIn(-1.2f, 1.2f)
+                }
+            }
+
+            GrainTile(luma = luma, clump = clump, chromaR = chromaR, chromaB = chromaB)
+                .also { grainTileCache = it }
         }
     }
 
     // ---- export ----------------------------------------------------------
 
+    /**
+     * Safe camera EXIF tags preserved on JPEG export when `stripExif == false`.
+     * Deliberately excludes `Orientation` (pixels are already upright) and all GPS tags.
+     */
+    internal val SAFE_EXIF_TAGS: List<String> = listOf(
+        ExifInterface.TAG_MAKE,
+        ExifInterface.TAG_MODEL,
+        "LensModel",
+        ExifInterface.TAG_FOCAL_LENGTH,
+        ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM,
+        ExifInterface.TAG_F_NUMBER,
+        ExifInterface.TAG_EXPOSURE_TIME,
+        "PhotographicSensitivity",
+        "ISOSpeedRatings",
+        ExifInterface.TAG_DATETIME_ORIGINAL,
+        ExifInterface.TAG_WHITE_BALANCE,
+    )
+
+    private fun readSafeExifTags(context: Context, sourceUri: Uri): Map<String, String> = runCatching {
+        val srcExif = if (sourceUri.scheme == "file" && !sourceUri.path.isNullOrBlank()) {
+            ExifInterface(sourceUri.path!!)
+        } else {
+            context.contentResolver.openInputStream(sourceUri)?.use { ExifInterface(it) }
+        } ?: return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for (tag in SAFE_EXIF_TAGS) {
+            val value = srcExif.getAttribute(tag)
+            if (!value.isNullOrBlank()) out[tag] = value
+        }
+        out
+    }.getOrDefault(emptyMap())
+
     suspend fun export(
         context: Context,
         bitmap: Bitmap,
         settings: ExportSettings = ExportSettings(),
-    ): Boolean = exportUri(context, bitmap, settings) != null
+        sourceUri: Uri? = null,
+        stripExif: Boolean = settings.stripExif,
+    ): Boolean = exportUri(context, bitmap, settings, sourceUri, stripExif) != null
 
     /** Same as [export] but returns the saved uri, for share intents. */
     suspend fun exportUri(
         context: Context,
         bitmap: Bitmap,
         settings: ExportSettings = ExportSettings(),
+        sourceUri: Uri? = null,
+        stripExif: Boolean = settings.stripExif,
     ): Uri? = withContext(Dispatchers.IO) {
         val fitted = settings.fit(bitmap)
         val name = "Flow_${System.currentTimeMillis()}.${settings.format.ext}"
+        val safeTags = if (!stripExif && sourceUri != null && settings.format == ExportFormat.JPEG) {
+            readSafeExifTags(context, sourceUri)
+        } else {
+            emptyMap()
+        }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
@@ -915,6 +1437,15 @@ object ImageOps {
                         runCatching { resolver.delete(uri, null, null) }
                         return@withContext null
                     }
+                    if (safeTags.isNotEmpty()) {
+                        runCatching {
+                            resolver.openFileDescriptor(uri, "rw")?.use { pfd ->
+                                val dstExif = ExifInterface(pfd.fileDescriptor)
+                                safeTags.forEach { (tag, value) -> dstExif.setAttribute(tag, value) }
+                                dstExif.saveAttributes()
+                            }
+                        }
+                    }
                     values.clear()
                     values.put(MediaStore.Images.Media.IS_PENDING, 0)
                     resolver.update(uri, values, null, null)
@@ -933,6 +1464,13 @@ object ImageOps {
                 val file = File(dir, name)
                 FileOutputStream(file).use { stream ->
                     fitted.compress(settings.format.compressFormat, settings.quality, stream)
+                }
+                if (safeTags.isNotEmpty()) {
+                    runCatching {
+                        val dstExif = ExifInterface(file.absolutePath)
+                        safeTags.forEach { (tag, value) -> dstExif.setAttribute(tag, value) }
+                        dstExif.saveAttributes()
+                    }
                 }
                 @Suppress("DEPRECATION")
                 Uri.fromFile(file)
@@ -992,28 +1530,23 @@ object ImageOps {
     }
 
     /**
-     * Square preview tile for the filter carousel: the user's own photo with one
-     * cube applied. Cheap because it runs on a ~72px source.
+     * Square preview tile for the filter/effect carousel: center-crops the photo
+     * and scales its short edge to [size] (never upscaling past the source) before
+     * applying [lut].
      */
-    fun filterThumb(base: Bitmap, lut: Lut?, intensity: Float = 1f): Bitmap {
-        val size = 96
-        val src = if (base.width >= base.height) {
-            val h = (size.toFloat() * base.height / base.width).toInt().coerceAtLeast(1)
-            Bitmap.createScaledBitmap(base, size, h, true)
-        } else {
-            val w = (size.toFloat() * base.width / base.height).toInt().coerceAtLeast(1)
-            Bitmap.createScaledBitmap(base, w, size, true)
-        }
-        // square-crop centre
-        val side = minOf(src.width, src.height)
-        val sq = Bitmap.createBitmap(
-            src,
-            (src.width - side) / 2,
-            (src.height - side) / 2,
-            side,
-            side,
+    fun filterThumb(base: Bitmap, lut: Lut?, intensity: Float = 1f, size: Int = 192): Bitmap {
+        if (base.width <= 0 || base.height <= 0) return base
+        val shortSide = min(base.width, base.height)
+        val outSide = min(shortSide, size.coerceAtLeast(1))
+        val left = (base.width - shortSide) / 2
+        val top = (base.height - shortSide) / 2
+        val sq = Bitmap.createBitmap(outSide, outSide, Bitmap.Config.ARGB_8888)
+        Canvas(sq).drawBitmap(
+            base,
+            android.graphics.Rect(left, top, left + shortSide, top + shortSide),
+            android.graphics.Rect(0, 0, outSide, outSide),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG),
         )
-        if (src !== base) src.recycle()
         if (lut == null) return sq
         val out = Lut.apply(sq, lut, intensity)
         if (out !== sq) sq.recycle()

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="edit_latest"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/v19_shortcut_edit_latest_short"
+        android:shortcutLongLabel="@string/v19_shortcut_edit_latest_long">
+        <intent
+            android:action="com.zyon.flow.ACTION_EDIT_LATEST"
+            android:targetPackage="com.zyon.flow"
+            android:targetClass="com.zyon.flow.MainActivity" />
+    </shortcut>
+</shortcuts>

@@ -90,4 +90,10 @@
     <string name="lib_about_language_hint">Wähle die App-Sprache unabhängig von den Systemeinstellungen.</string>
     <string name="lang_system">System</string>
 
+    <!-- v1.9 editorial studio home -->
+    <string name="home_import_cube">.CUBE importieren</string>
+    <string name="home_batch_edit">Stapelbearbeitung</string>
+    <string name="home_saved_recipes">Gespeicherte Rezepte</string>
+    <string name="home_recipe_apply">Anwenden</string>
+
 </resources>

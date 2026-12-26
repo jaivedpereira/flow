@@ -19,7 +19,15 @@ data class Transform(
     val perspectiveV: Float = 0f, // -1..1
     /** Leans the left edge in or out. */
     val perspectiveH: Float = 0f, // -1..1
-)
+) {
+    val isIdentity: Boolean
+        get() = (rotation % 360 == 0) &&
+            !flipH &&
+            kotlin.math.abs(straighten) < 1e-4f &&
+            aspect == null &&
+            kotlin.math.abs(perspectiveV) < 1e-4f &&
+            kotlin.math.abs(perspectiveH) < 1e-4f
+}
 
 /** Everything that defines the current look. */
 data class EditState(

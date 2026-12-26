@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- per-layer masks & brush erase -->
+    <string name="v19_layer_mask_banner">Masque du calque : %1$s</string>
+    <string name="v19_layer_mask_done">OK</string>
+    <string name="v19_layer_mask_cleared">Masque du calque effacé</string>
+    <string name="v19_brush_paint">PEINDRE</string>
+    <string name="v19_brush_erase">GOMMER</string>
+
+    <!-- snapshots / versions -->
+    <string name="v19_snapshots_title">VERSIONS</string>
+    <string name="v19_snapshots_subtitle">Enregistrer et comparer des versions non destructives</string>
+    <string name="v19_snapshot_default_name">Version %1$d</string>
+    <string name="v19_snapshot_name_hint">Nom de la version</string>
+    <string name="v19_snapshot_save">SAUVER</string>
+    <string name="v19_snapshot_saved">%1$s enregistrée</string>
+    <string name="v19_snapshot_restored">%1$s restaurée</string>
+    <string name="v19_snapshot_renamed">Renommée en %1$s</string>
+    <string name="v19_snapshot_deleted">Version supprimée</string>
+    <string name="v19_snapshot_rename">RENOMMER</string>
+    <string name="v19_snapshot_empty">Aucune version. Enregistrez le rendu actuel pour comparer A/B/C.</string>
+
+    <!-- LUT contact sheet -->
+    <string name="v19_cubes_compare">COMPARER</string>
+
+    <!-- offline recipe sharing & QR -->
+    <string name="v19_recipe_import_title">IMPORTER UNE RECETTE</string>
+    <string name="v19_recipe_import_hint">Ouvrez un fichier .flowrecipe ou collez un code FLOW1:</string>
+    <string name="v19_recipe_import_file">OUVRIR UN FICHIER .FLOWRECIPE</string>
+    <string name="v19_recipe_code_placeholder">Coller un code FLOW1: ou JSON</string>
+    <string name="v19_recipe_import_apply">IMPORTER</string>
+    <string name="v19_recipe_imported">%1$s importée</string>
+    <string name="v19_recipe_import_failed">Fichier ou code de recette invalide</string>
+    <string name="v19_recipe_share_title">PARTAGER LA RECETTE</string>
+    <string name="v19_recipe_share_subtitle">Partage hors ligne — sans internet</string>
+    <string name="v19_recipe_export_file">Exporter le fichier .flowrecipe</string>
+    <string name="v19_recipe_export_file_hint">Enregistrer la recette JSON dans Fichiers</string>
+    <string name="v19_recipe_exported">%1$s exportée</string>
+    <string name="v19_recipe_export_failed">Impossible d\'exporter la recette</string>
+    <string name="v19_recipe_copy_code">Copier le code FLOW1:</string>
+    <string name="v19_recipe_copy_code_hint">Code texte compact pour messages ou notes</string>
+    <string name="v19_recipe_code_copied">Code FLOW1: copié</string>
+    <string name="v19_recipe_show_qr">Afficher le QR code</string>
+    <string name="v19_recipe_show_qr_hint">Code de recette scannable hors ligne</string>
+    <string name="v19_recipe_qr_title">QR CODE DE RECETTE</string>
+    <string name="v19_recipe_qr_hint">Scannez ou partagez ce code FLOW1: hors ligne</string>
+    <string name="v19_recipe_qr_too_large">Cette recette dépasse la capacité QR. Exportez en fichier .flowrecipe ou copiez le code FLOW1:.</string>
+    <string name="v19_close">FERMER</string>
+
+</resources>

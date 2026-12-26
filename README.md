@@ -1,32 +1,100 @@
 <div align="center">
 
-<img src="docs/img/banner.png" alt="Flow — open-source photo editor" width="100%">
+<img src="docs/img/banner.svg" alt="Flow v1.9 — open-source offline photo editor" width="100%">
 
 <br>
 
-**A free, open-source photo editor for Android.**
+**A free, open-source, 100% offline color-grading & photo studio for Android.**
 
-269 real 3D LUT cubes. Layer stack. Five mask types. No account, no cloud, no subscription.
+Liquid Glass UI · 269 real 3D LUT cubes · Layer stack & per-layer masks · Scopes · EXIF frames.  
+No account. No cloud. No subscription. Zero `INTERNET` permission.
 
 <br>
 
+[![Release](https://img.shields.io/badge/APK-v1.9-EDE7DC?style=flat-square&logo=android&logoColor=black)](https://github.com/jaivedpereira/flow/releases)
+[![Obtainium](https://img.shields.io/badge/Obtainium-Auto%20Updates-6E40C9?style=flat-square)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/jaivedpereira/flow)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
-[![Compose](https://img.shields.io/badge/Jetpack%20Compose-1.12-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
+[![Compose](https://img.shields.io/badge/Compose-1.12-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![License](https://img.shields.io/badge/License-GPL%20v3-EDE7DC?style=flat-square)](LICENSE)
 
-[![Release](https://img.shields.io/badge/APK-v1.8-EDE7DC?style=flat-square&logo=android&logoColor=black)](https://github.com/jaivedpereira/flow/releases)
-[![Cubes](https://img.shields.io/badge/3D%20LUTs-269-EDE7DC?style=flat-square)](#the-cube-pipeline)
-[![Effects](https://img.shields.io/badge/Effects-17-EDE7DC?style=flat-square)](#effects)
-[![Offline](https://img.shields.io/badge/Network-none-EDE7DC?style=flat-square)](#privacy)
-
-<br>
-
-<img src="docs/img/before-after.gif" alt="Before and after — drag the divider" width="300">
-
-<sub><i>A synthetic test frame, straight → graded. One cube, one curve, one frame.</i></sub>
+[![Cubes](https://img.shields.io/badge/3D%20LUTs-269-F0B296?style=flat-square)](#the-cube-pipeline)
+[![Effects](https://img.shields.io/badge/Effects-17-F0B296?style=flat-square)](#effects)
+[![Languages](https://img.shields.io/badge/Languages-5%20(EN%20·%20PT%20·%20ES%20·%20FR%20·%20DE)-965268?style=flat-square)](#library--studio)
+[![Offline](https://img.shields.io/badge/Network-None-181222?style=flat-square)](#privacy)
 
 </div>
+
+---
+
+## Install
+
+- **GitHub Releases:** grab the latest signed `Flow-v1.9.apk` (with `SHA256SUMS.txt`) from [Releases](https://github.com/jaivedpereira/flow/releases).
+- **Obtainium:** click the **Obtainium** badge above to track and install signed updates directly from GitHub.
+- **FOSS / Alternative Stores:** Fastlane metadata (`fastlane/metadata/android/`), clean signing (`dependenciesInfo` omitted), and [PRIVACY.md](PRIVACY.md) are included for IzzyOnDroid, F-Droid, Samsung Galaxy Store, and Amazon Appstore.
+
+---
+
+## Screenshots (v1.9 · Liquid Glass)
+
+<div align="center">
+<table>
+<tr>
+<td align="center" width="25%">
+<img src="docs/img/shot-home.png" alt="Flow v1.9 Home — Liquid Glass studio" width="210"><br>
+<sub><b>Home</b> · Quick import, Edit Latest &amp; recipes</sub>
+</td>
+<td align="center" width="25%">
+<img src="docs/img/shot-library.png" alt="Flow v1.9 Library — sharp photo grid" width="210"><br>
+<sub><b>Library</b> · Crisp thumbnails &amp; Liquid Glass nav</sub>
+</td>
+<td align="center" width="25%">
+<img src="docs/img/shot-batch.png" alt="Flow v1.9 Batch — profiles, ratios &amp; EXIF" width="210"><br>
+<sub><b>Batch</b> · Look, ratio, export profile &amp; EXIF</sub>
+</td>
+<td align="center" width="25%">
+<img src="docs/img/shot-about.png" alt="Flow v1.9 About — 5 languages &amp; disk cache" width="210"><br>
+<sub><b>About</b> · In-app locale switcher &amp; cache</sub>
+</td>
+</tr>
+</table>
+</div>
+
+<div align="center">
+<img src="docs/img/before-after.gif" alt="Before and after — drag the divider" width="280">
+<br>
+<sub><i>Synthetic test frame, straight → graded. One cube, one curve, one frame.</i></sub>
+</div>
+
+---
+
+## What's new in v1.9
+
+<table>
+<tr>
+<td valign="top" width="50%">
+
+**Visuals & Sharpness**
+- **Liquid Glass UI** across Home, Library, Editor, Batch, and floating panels (AGSL refraction + frost on Android 13+, clean fallback on Android 8–12).
+- **Razor-sharp previews:** aspect-aware gallery thumbnails, 64 MB disk thumbnail cache, `1600–2048 px` editor canvas, full-res (`3000 px`) crop/straighten preview, and explicit `FilterQuality` everywhere.
+- **AGSL GPU live preview (Android 13+):** `RuntimeShader` accelerates live slider drags at 60–120 fps while keeping deterministic CPU exports.
+
+</td>
+<td valign="top" width="50%">
+
+**Pro Creative & Privacy Tools**
+- **Per-layer masks:** every adjustment, effect, text, or sticker layer can carry its own independent mask.
+- **Snapshots (A / B / C):** save and switch multiple non-destructive looks in the same project without duplicating photo files.
+- **Paint & Spot Loupe:** 2.75× magnified circular loupe with crosshair & brush ring that auto-flips away from your finger.
+- **LUT Contact Sheet:** compare 4 or 6 LUTs side-by-side on your photo and tap to apply.
+- **Waveform & Vectorscope:** tap the histogram to cycle RGB Histogram → IRE Waveform → CbCr Vectorscope (with 123° skin-tone line).
+- **EXIF & 35mm Film Frames** + **Advanced Analog Grain** (size, roughness, color, shadows).
+- **Offline Recipe Sharing:** `.flowrecipe` files, compact `FLOW1:` codes, and pure-Kotlin offline **QR codes**.
+- **Export Profiles, EXIF Strip toggle & Edit Latest shortcut** (Home + launcher icon).
+
+</td>
+</tr>
+</table>
 
 ---
 
@@ -38,11 +106,11 @@
 
 **The app**
 - [What it is](#what-it-is)
-- [Screens](#screens)
+- [Library & Studio](#library--studio)
 - [Everything in the editor](#everything-in-the-editor)
-- [Layers](#layers)
+- [Layers & Per-Layer Masks](#layers--per-layer-masks)
 - [Masks](#masks)
-- [Export](#export)
+- [Export & Privacy](#export--privacy)
 
 </td>
 <td valign="top" width="50%">
@@ -52,8 +120,7 @@
 - [Render pipeline](#render-pipeline)
 - [Effects](#effects)
 - [Real-time strategy](#real-time-strategy)
-- [Performance notes](#performance-notes)
-- [Build](#build)
+- [Build & Tests](#build--tests)
 - [Privacy](#privacy)
 
 </td>
@@ -64,8 +131,8 @@
 
 ## What it is
 
-Flow is a photo editor that does one thing properly: applying a look, and giving
-you the controls to bend that look into something of your own.
+Flow is a photo editor built to do one thing properly: applying a look, and giving
+you real, tactile controls to bend that look into something of your own.
 
 It is not a social network, not a subscription, and not a demo. There is no
 account, no upload, no telemetry. Import a photo, edit it, save it back. The whole
@@ -76,218 +143,136 @@ There is no server, so nothing in Flow pretends to understand your photograph.
 
 ---
 
-## Screens
+## Library & Studio
 
-<div align="center">
-
-<img src="docs/img/shot-home.png" alt="Library" width="240">
-<img src="docs/img/shot-editor.png" alt="Editor" width="240">
-<img src="docs/img/shot-batch.png" alt="Batch" width="240">
-
-<sub><i>Library · Editor · Batch</i></sub>
-
-</div>
-
-### Library
-
-Two tabs. **Início** is a landing page: a studio hero card with live project/recipe
-stats and quick Import & Batch actions, followed by your recent edits. **Minhas fotos**
-is the library proper.
-
-```
-Todas · Favoritas · Álbuns
-Mais recentes ▾                          Selecionar
-```
-
-Photos are stored as **projects**, not as files in a list: each one holds the
-photo copy plus every edit you made to it, so reopening a project three weeks
-later shows the exact frame you left behind. You can sort by most recent, oldest,
-or favourites first, duplicate a project with its own independent copy, bulk-select
-photos into albums, or share any photo straight from your gallery into Flow
-(`ACTION_SEND` / `ACTION_EDIT`).
-
-Albums reference projects rather than containing them, so one photo can sit in
-several albums and deleting an album never touches a photo.
-
-### About
-
-Version is read from the package at runtime, never typed by hand, so it cannot
-drift from the build you are actually running. Includes an **in-app language
-switcher** (System, English, Português, Español, Français, Deutsch) and a local
-**Storage & Cache** breakdown (projects, imported copies, masks, recipes/albums)
-with one-tap cache and orphan cleanup.
+- **Home (`Início`):** quick **Import**, **Edit Latest Photo** (also exposed as a launcher shortcut on the app icon), `.CUBE` import, **Batch**, recent edits contact sheet, and saved recipes.
+- **Library (`Minhas fotos`):** projects store the photo copy plus every edit, layer, mask, and snapshot so reopening a project weeks later brings back the exact frame. Supports favourites, virtual albums (deleting an album never touches photos), multi-select, project duplication, and `ACTION_SEND` / `ACTION_EDIT` intents.
+- **Disk + RAM thumbnail cache:** 32 MB RAM LRU backed by a 64 MB disk cache for instant cold starts.
+- **Batch (`Lote`):** pick a recipe or project look, select photos, choose an optional **crop ratio** and **Export Profile**, toggle **Strip EXIF**, and watch live per-photo progress.
+- **About (`Sobre`):** live package version, **in-app language switcher** (System, English, Português, Español, Français, Deutsch), and local **Storage & Cache** breakdown with one-tap cleanup.
 
 ---
 
 ## Everything in the editor
 
-Twelve tabs, in the order you would reach for them.
+Twelve tabs, in the order you reach for them.
 
 | Tab | What it holds |
 |---|---|
-| **Cubes** | 269 built-in LUTs with search, 16 tags, `★` favourites, live multi-cube stacking, `.cube` import, and full-look `.cube` baking |
-| **Efeitos** | 17 artistic effects (including Duotone, Orton, Light Leak, Tilt-Shift), targetable masks (Effects / Adjustments / Both), and spot removal |
-| **Ajustes** | Exposure → blacks, dehaze, texture, scale-aware clarity, noise, **3-way colour wheels** (shadows / midtones / highlights + balance), live **RGB + luminance histogram**, clipping warnings, and section reset |
-| **Curvas** | Master + RGB curves, monotone cubic, save your own sets |
+| **Cubes** | 269 built-in 3D LUTs with search, 16 tags, `★` favourites, multi-cube stacking, `.cube` import & full-look bake, and **LUT Contact Sheet** (2×2 / 2×3 side-by-side comparison) |
+| **Effects** | 17 algorithmic effects (Duotone, Orton, Light Leak, Tilt-Shift, Halation, CRT, Dither…), targetable masks, **Paint/Erase brush with 2.75× Loupe**, and **Spot Removal with Loupe** |
+| **Adjust** | Exposure → blacks, dehaze, texture, scale-aware clarity, denoise, **advanced analog grain** (size, roughness, mono/color, shadows), **3-way colour wheels**, and live **Histogram / Waveform / Vectorscope** |
+| **Curves** | Master + RGB monotone cubic curves with saved curve presets |
 | **HSL** | 8 colour bands × hue / saturation / luminance |
-| **Texto** | Captions with custom fonts, drop shadows, blend modes, and on-canvas drag (base & layers) |
-| **Adesivo** | Stickers with size/rotation controls, blend modes, draggable on the canvas (base & layers) |
-| **Camadas** | True bottom-to-top layer stack with 6 blend modes (Normal, Multiply, Screen, Overlay, Soft Light, Luminosity) and inline opacity |
-| **Cortar** | Aspect, rotate, mirror, straighten, perspective |
-| **Moldura** | Border width, colour, corner radius |
-| **Receita** | Full look recipes (cubes, colour wheels, stacked layers, effects, adjustments, curves, HSL, border), `.cube` look export, batch-ready, plus copy / paste |
+| **Text** | Captions with custom fonts, drop shadows, blend modes, and on-canvas drag (base & layers) |
+| **Sticker** | Stickers with size/rotation, blend modes, draggable on canvas (base & layers) |
+| **Layers** | Bottom-to-top layer stack with 6 blend modes, inline opacity, and **per-layer masks** |
+| **Crop** | Aspect ratios, rotate, mirror, straighten, perspective (rendered from full-res source in preview) |
+| **Frame** | Clean border + **EXIF Light**, **EXIF Dark**, and **35mm Film Strip** frames with auto-detected camera metadata & optional LUT stamp |
+| **Recipes** | Full look recipes, copy/paste, `.cube` export, and **offline sharing** via `.flowrecipe` files, `FLOW1:` codes, and offline **QR codes** |
 | **Split** | Instant-touch draggable before / after divider |
 
-Plus, on every screen: **EXIF-aware photo loading**, **undo / redo** (auto-coalesced
-slider drags), **auto tone**, **hold to compare**, **active-edit tab indicators**,
-and **pinch to zoom**.
+Plus, on every photo: **Snapshots (A / B / C versions)**, **EXIF-aware loading**, **undo / redo** (auto-coalesced slider drags), **auto tone**, **hold to compare**, **active-edit tab indicators**, and **pinch to zoom**.
 
 ---
 
-## Layers
+## Layers & Per-Layer Masks
 
-A layer starts empty and you decide what it becomes.
+A layer starts empty and you decide what it becomes: **Cube**, **Colour**, **Effect**, **Text**, or **Sticker**.
 
 ```
-Camadas ──────────────────────  [+ CAMADA]
-  ● Texto "FLOW"        TEXT     ◉ 🔒  ↑ ↓  🗑
-  ● Efeito Halation     EFFECT   ◉ 🔒  ↑ ↓  🗑
-  ● Cubo Kodak          CUBE     ◉ 🔒     ↓  🗑
-  ─────────────────────────────────────────────
-  ● Foto                BASE
+Layers ───────────────────────  [+ LAYER]
+  ● Text "FLOW"         TEXT     [M] ◉ 🔒  ↑ ↓  🗑
+  ● Effect Halation     EFFECT   [M] ◉ 🔒  ↑ ↓  🗑
+  ● Cube Kodak          CUBE     [M] ◉ 🔒     ↓  🗑
+  ───────────────────────────────────────────────
+  ● Photo               BASE
 ```
 
-| Kind | What it applies |
-|---|---|
-| **Cubo** | A LUT, with its own intensity |
-| **Cor** | A full manual grade |
-| **Efeito** | Any of the 17 effects |
-| **Texto** | A caption |
-| **Adesivo** | A sticker |
-
-Layers composite **bottom to top**, and the order is real: a caption under an
-effect layer gets graded with the photo, one above it stays clean.
-
-Selecting a layer makes the other tabs edit *that layer* instead of the base
-photo. Nothing is ever silently redirected — with no layer selected, the tabs go
-back to editing the base.
-
-### Adjustments are not reorderable, and that is deliberate
-
-Content layers (text, stickers) have a z-order you control. Adjustment layers run
-in the pipeline's fixed order. Pretending you could drag a curve below a cube
-would be a list that lies about what the renderer does, so the panel says so
-instead.
+- Layers composite **bottom to top**, and the order is real: a caption under an effect layer gets graded with the photo; one above it stays clean.
+- Selecting a layer routes editing tabs — and **Mask tools** — to *that layer*. Each layer can hold its own persisted mask, letting you grade a sky gradient on one layer and brighten a subject radially on another.
 
 ---
 
 ## Masks
 
-Five ways to say *where* an adjustment lands.
+Five ways to control *where* an adjustment or layer lands, mixable additively:
 
-| Shape | Use |
+| Mask | Use |
 |---|---|
-| **Pincel** | Paint it by hand |
-| **Linear** | Gradient from one edge |
-| **Radial** | Spotlight |
-| **Luminância** | Only the bright or only the dark pixels |
-| **Cor** | Only hues near a target |
-
-Range masks (luminance and colour) are the useful ones: *vignette only in the
-shadows*, *saturate only the greens*.
-
-Masks can be mixed **additively** — a new gradient added to what you already
-painted instead of replacing it.
+| **Brush** | Paint or erase by hand with a live 2.75× **Loupe** that shifts away from your finger |
+| **Linear** | Smooth directional gradient from any edge |
+| **Radial** | Spotlight or inverse vignette |
+| **Luminance** | Target only shadows, midtones, or highlights |
+| **Colour** | Target hues near a picked colour |
 
 ---
 
-## Export
+## Export & Privacy
 
 ```
-FORMATO     JPEG · PNG · WebP
-TAMANHO     Original · 3000 · 2048 · 1080 px
-QUALIDADE   70 → 100
+PROFILES    Original · Full  ·  Instagram 4:5  ·  Web · WebP  ·  + Custom
+FORMAT      JPEG · PNG · WebP
+SIZE        Original · 3000 · 2048 · 1080 px
+QUALITY     70 → 100  (auto-hidden for lossless PNG)
+PRIVACY     Strip EXIF metadata  [ON / OFF]  (GPS is never exported)
 ```
 
-The output size and an estimated file size are shown live, so the choice has a
-cost attached instead of being abstract. PNG is lossless, so the quality slider
-hides itself rather than offering a control with no effect.
-
-Exporting shows a blocking progress overlay with three honest stages —
-**preparing**, **rendering**, **writing** — placed at the real boundaries in the
-code, not on a timer.
+- **Export Profiles:** save reusable combinations of format, size, quality, and EXIF preference — shared between single export and **Batch**.
+- **EXIF privacy:** when Strip EXIF is off, only safe camera/lens/exposure tags are copied (orientation is already baked, GPS is always stripped). When on, exported images contain zero EXIF metadata.
+- Exporting shows honest stage progress (**preparing → rendering → writing**) tied to real pipeline boundaries.
 
 ---
 
 ## The cube pipeline
 
-A 3D LUT is a cube of colour: sample a coordinate, get the graded colour back.
-Flow ships **269 of them**.
+A 3D LUT is a cube of colour: sample a coordinate, get the graded colour back. Flow ships **269 of them**.
 
 ```
 luts.bin  7.57 MB  ·  269 cubes  ·  17³ = 4,913 entries each
 ```
 
-Stored interleaved as `u16` RGB, 29,478 bytes per cube, with a `FLOWLUT1` header.
-Interleaving matters: the sampler walks R, G, B for one entry, so keeping them
-adjacent means one cache line instead of three.
-
-Sampling is **trilinear** — the eight corners of the enclosing cell, weighted by
-distance. Nearest-neighbour would band on gradients; trilinear is the difference
-between a gradient and a staircase.
-
-The whole table loads once into a `ByteBuffer` and is sampled directly, so
-applying a cube costs one pass and no allocation per frame.
+Stored interleaved as `u16` RGB (`29,478` bytes per cube) with a `FLOWLUT1` header, loaded once into a direct `ByteBuffer` and sampled with **trilinear interpolation** for smooth gradients with zero per-frame allocation.
 
 ---
 
 ## Render pipeline
 
-Twelve stages, in a fixed order. Every one is a real pixel operation.
+Twelve stages split into an expensive **Look Pass** and an instant **Finish Tail**, paired with an **AGSL GPU live preview** fast path on Android 13+:
 
-```
-geometry  →  cube  →  colour matrix  →  tone  →  curves  →  HSL
-          →  effects  →  detail  →  [layers]  →  vignette  →  grain
-          →  overlays  →  border
-```
+<img src="docs/img/pipeline.svg" alt="Flow v1.9 render pipeline diagram" width="100%">
 
-<img src="docs/img/pipeline.svg" alt="Pipeline diagram" width="100%">
-
-**Why this order.** Curves run after the colour matrix because they operate on
-tone that already has the right white balance. HSL runs after curves so a
-saturation push does not shift the hue you just set. Detail runs last in the
-look stages because sharpening amplifies whatever noise the earlier stages
-produced — cleaning before sharpening is the only order that makes sense.
+**Why this order.** Curves run after the colour matrix so they shape already-balanced tone. HSL runs after curves so saturation pushes don't twist chosen hues. Detail runs at the end of the Look pass so denoising cleans up before sharpening. Layers, analog grain, overlays, and EXIF/film frames run in the fast Finish tail so tweaking grain or borders never re-runs the full pipeline.
 
 ---
 
 ## Effects
 
-Seventeen, and each one is an algorithm rather than a preset.
+Seventeen algorithmic filters — no static overlays:
 
 <table>
 <tr><td valign="top" width="50%">
 
-**Ascii** — luminance to a character ramp
-**Dither** — Floyd–Steinberg error diffusion
-**Bayer** — ordered 8×8 dithering
-**Halftone** — dot screen
-**Pixelate** — block averaging
-**Posterize** — quantised levels
-**CRT** — scanlines with phosphor falloff
-**Duotone** — 8 editorial two-tone print palettes
-**Orton** — dreamy highlight bloom with subtle lift
+**Ascii** — luminance to character ramp  
+**Dither** — Floyd–Steinberg error diffusion  
+**Bayer** — ordered 8×8 dithering  
+**Halftone** — dot screen  
+**Pixelate** — block averaging  
+**Posterize** — quantised tone levels  
+**CRT** — scanlines with phosphor falloff  
+**Duotone** — 8 editorial two-tone palettes  
+**Orton** — highlight bloom with subtle lift
 
 </td><td valign="top" width="50%">
 
-**Chroma** — per-channel RGB split
-**Halation** — red-halo bloom off highlights
-**Bloom** — threshold bloom
-**Noise** — colour film grain
-**Datamosh** — block displacement
-**Threshold** — hard luminance cut
-**Light Leak** — 5 warm 35mm analog film leaks
-**Tilt-Shift** — optical horizontal depth-of-field blur
+**Chroma** — per-channel RGB split  
+**Halation** — warm red halo off highlights  
+**Bloom** — threshold highlight glow  
+**Noise** — colour film grain  
+**Datamosh** — block displacement  
+**Threshold** — hard luminance cut  
+**Light Leak** — 5 warm 35mm film leaks  
+**Tilt-Shift** — optical depth-of-field blur
 
 </td></tr>
 </table>
@@ -298,83 +283,26 @@ Seventeen, and each one is an algorithm rather than a preset.
 
 ## Real-time strategy
 
-The pipeline is split into two passes, because they have different costs and
-different triggers.
-
-| Pass | Contents | Runs when |
-|---|---|---|
-| **Expensive** | geometry, cube, matrix, tone, curves, HSL, effects, detail, adjustment layers | the look changes |
-| **Cheap tail** | vignette, grain, content layers, border | every slider tick |
-
-Dragging grain or vignette no longer rebuilds the frame. Dragging exposure does,
-which is unavoidable — but it now runs on a half-resolution copy while the finger
-is moving, and the full frame lands when it stops.
-
-Both passes are driven by a **conflated channel** rather than the effect's own
-lifecycle. A `LaunchedEffect` restarted on every value change cancels the render
-in flight, which is exactly why an earlier build only updated the preview when
-you released the slider.
+- **Two-pass conflated pipeline:** expensive Look stages (`geometry → detail`) run on a conflated channel; Finish stages (`layers, vignette, analog grain, overlays, frames`) re-apply instantaneously without rebuilding the look.
+- **AGSL GPU preview (Android 13+):** live slider drags apply an AGSL `RuntimeShader` `RenderEffect` for 60–120 fps feedback until the settled full-res CPU frame lands.
+- **Race-free preview gate:** a monotonic render gate guarantees a fast-stage frame can never overwrite a settled full-resolution render.
+- **Full-res crop preview:** when crop/straighten/perspective is active, geometry runs on `exportSrc` (`3000 px`) and downscales cleanly to the `1600–2048 px` editor canvas.
 
 ---
 
-## Performance notes
+## Build & Tests
 
-Things that were wrong and are now not:
-
-- **Sharpening held four full-frame buffers.** On a 3000 px export that is ~280 MB
-  and it killed the process. Detail is capped at 2 MP and the buffers are released
-  between passes.
-- **The detail stage discarded its own result.** It built a new bitmap, then
-  recycled the old one while the pipeline still held a reference, so the next
-  stage called `getPixels()` on a dead bitmap:
-  `IllegalStateException: Can't call getPixels() on a recycled bitmap`. One missing
-  assignment.
-- **Grain multiplied the frame toward black.** Blending a mid-grey tile with
-  `PorterDuff.MULTIPLY` multiplies against the tile's own alpha. It is a CPU pass
-  now.
-- **Spots and layers were not in the render keys**, so changing either updated the
-  state and never redrew. The preview looked frozen.
-
-Each of these was found by running the app on a device, not by reading the code.
-
----
-
-## Build
-
-Requires JDK 21 and the Android SDK with `compileSdk 37`.
+Requires JDK 21 and the Android SDK (`compileSdk 37`). **No API keys, no `google-services.json`, no `.env`.**
 
 ```bash
 git clone https://github.com/jaivedpereira/flow.git
 cd flow
-./gradlew :app:assembleRelease
+./gradlew testDebugUnitTest assembleRelease
 ```
 
-The APK lands in `app/build/outputs/apk/release/`.
-
-**No API keys, no `google-services.json`, no `.env`.** Nothing is configured per
-machine, which is why the repo builds from a clean clone.
-
-### Regenerating the LUTs
-
-```bash
-python tools/extract_luts.py    # source cubes → assets/luts.bin
-python tools/pack_luts.py
-python tools/make_icon.py       # launcher icon
-python tools/make_readme_assets.py
-```
-
-### Validators
-
-Each pipeline stage has a validator that compares the Kotlin implementation
-against a NumPy reference:
-
-```bash
-python tools/validate_presets.py
-python tools/validate_effects.py
-python tools/validate_curves.py
-python tools/validate_hsl.py
-python tools/validate_masks_cubes.py
-```
+- **50 JVM unit tests** across 7 suites (`FlowEngineTest`, `V19EngineTest`, `LibraryV19Test`, `CreativeV19Test`, `ThumbSizingTest`, `EditorPreviewTest`, `LiquidGlassTest`).
+- Release builds omit Google's encrypted `DependencyInfoBlock` (`dependenciesInfo { includeInApk = false }`) for clean FOSS store verification.
+- NumPy reference validators live in `tools/validate_*.py`.
 
 ---
 
@@ -382,10 +310,10 @@ python tools/validate_masks_cubes.py
 
 The app does not request the `INTERNET` permission. That is a hard boundary, not a
 policy: there is no code path that could send anything anywhere, because the
-permission is not in the manifest.
+permission is not in the manifest. See [PRIVACY.md](PRIVACY.md) for the full policy.
 
-Imported photos are copied into the app's private storage. The original in your
-gallery is never modified. Deleting a project deletes the copy, not the original.
+Imported photos are copied into the app's private storage. Originals in your gallery
+are never modified, and GPS metadata is never exported.
 
 ---
 
@@ -394,24 +322,19 @@ gallery is never modified. Deleting a project deletes the copy, not the original
 | | |
 |---|---|
 | Language | Kotlin 2.4 |
-| UI | Jetpack Compose, Material 3 |
-| Build | Gradle 9.7, AGP 9.4 |
-| minSdk · targetSdk | 26 · 36 |
-| Source | 49 Kotlin files, ~18,600 lines |
-| Dependencies | Compose, KotlinX Coroutines, `org.json` |
-
-The render runs on the CPU by choice. It behaves identically on every device and
-does not depend on a driver, a GPU generation, or a vendor's OpenGL quirks — at
-the cost of needing downscaling on very large exports.
+| UI | Jetpack Compose 1.12, Material 3, custom AGSL Liquid Glass |
+| Build | Gradle 9.7, AGP 9.4 (`dependenciesInfo` disabled) |
+| minSdk · targetSdk | 26 (Android 8.0) · 36 (Android 16) |
+| Source | 61 Kotlin files, ~32,000 lines |
+| Dependencies | AndroidX Core, Activity, Lifecycle, Compose, Material 3 (zero tracking/network SDKs) |
+| Tests | 50 JVM unit tests + Python/NumPy pipeline validators |
 
 ---
 
 ## Contributing
 
 Issues and pull requests are welcome. There is no CLA and no template to fill in.
-
-Before sending a change to the pipeline, run the matching validator — a stage that
-drifts from its NumPy reference silently is the easiest kind of bug to ship.
+Before sending a change to the render pipeline, run `./gradlew testDebugUnitTest` and the matching validator in `tools/`.
 
 ---
 

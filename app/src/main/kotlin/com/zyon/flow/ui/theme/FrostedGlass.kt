@@ -1,14 +1,9 @@
 /**
- * Flow — dialog surface.
+ * Flow — smoked frosted glass dialog and modal sheet surface.
  *
- * This was a frosted panel: the photo behind the dialog, heavily blurred, under a
- * milky veil. It looked striking the first time and got in the way every time
- * after — over a bright photo the text lost contrast, and the blur made a small
- * dialog feel like a window onto something you were supposed to be looking at.
- *
- * It is a solid sheet now. Frosted glass is still available through [Frost] and
- * [frostBitmap] if a future screen genuinely wants it, but every current dialog
- * uses the plain surface.
+ * Pairs with Flow's Liquid Glass engine: deep smoked darkroom translucency,
+ * an optional whisper-subtle blurred backdrop glow when [backdrop] is provided,
+ * a luminous top specular hairline, and high-contrast text legibility.
  */
 
 package com.zyon.flow.ui.theme
@@ -24,22 +19,49 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-/** Kept so callers that ask for a strength still compile. */
+/** Frost intensity for [FrostedPanel] backdrop bleed. */
 enum class Frost {
     LIGHT,
     MEDIUM,
     HEAVY,
 }
+
+private val FrostedFillBrush = Brush.verticalGradient(
+    colorStops = arrayOf(
+        0.0f to Color(0xFF25262B).copy(alpha = 0.90f),
+        0.16f to FlowSurface.copy(alpha = 0.91f),
+        1.0f to FlowCanvas.copy(alpha = 0.95f),
+    ),
+)
+
+private val FrostedRimBrush = Brush.verticalGradient(
+    colorStops = arrayOf(
+        0.0f to FlowGlassRimTop.copy(alpha = 0.30f),
+        0.42f to FlowLine.copy(alpha = 0.14f),
+        1.0f to FlowGlassRimBottom.copy(alpha = 0.16f),
+    ),
+)
+
+private val FrostedShadowAmbient = Color.Black.copy(alpha = 0.72f)
+private val FrostedShadowSpot = Color.Black.copy(alpha = 0.86f)
 
 /**
  * Downscale, blur, upscale.
@@ -47,9 +69,6 @@ enum class Frost {
  * A full-frame gaussian is expensive; on a 1/8 copy it is free, and scaling back
  * with bilinear filtering hides the difference. Three box passes approximate a
  * gaussian closely enough that nobody can tell.
- *
- * No current screen calls this. It stays because it is correct, tested by the
- * dialogs it used to power, and cheaper to keep than to rewrite later.
  */
 fun frostBitmap(src: Bitmap, radius: Int = 3, downscale: Int = 8): Bitmap {
     val sw = (src.width / downscale).coerceAtLeast(1)
@@ -122,12 +141,30 @@ private fun boxPass(src: IntArray, w: Int, h: Int, r: Int): IntArray {
     return out
 }
 
+private fun frostThumbBitmap(src: Bitmap, radius: Int, maxDim: Int = 96): Bitmap {
+    val longEdge = maxOf(src.width, src.height).coerceAtLeast(1)
+    val scale = (maxDim.toFloat() / longEdge.toFloat()).coerceAtMost(1f)
+    val sw = (src.width * scale).toInt().coerceAtLeast(1)
+    val sh = (src.height * scale).toInt().coerceAtLeast(1)
+    val small = Bitmap.createScaledBitmap(src, sw, sh, true)
+
+    val px = IntArray(sw * sh)
+    small.getPixels(px, 0, sw, 0, 0, sw, sh)
+    var work = px
+    repeat(3) {
+        work = boxPass(work, sw, sh, radius)
+    }
+
+    val blurred = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
+    blurred.setPixels(work, 0, sw, 0, 0, sw, sh)
+    if (small !== src) small.recycle()
+    return blurred
+}
+
 /**
- * A dialog sheet.
- *
- * [backdrop] and [frost] are accepted and ignored, deliberately: the dialogs still
- * pass the rendered frame, and silently changing every call site just to drop an
- * argument would have been churn for no visual difference.
+ * A translucent smoked glass dialog / sheet with luminous top specular hairline
+ * and deep floating shadow. When [backdrop] is provided, a subtle blurred luminance
+ * bleed shines softly through the dark glass without ever hurting text legibility.
  */
 @Composable
 fun FrostedPanel(
@@ -138,18 +175,48 @@ fun FrostedPanel(
     padding: PaddingValues = PaddingValues(0.dp),
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val backdropAlpha = when (frost) {
+        Frost.LIGHT -> 0.14f
+        Frost.MEDIUM -> 0.10f
+        Frost.HEAVY -> 0.06f
+    }
+    val blurRadius = when (frost) {
+        Frost.LIGHT -> 3
+        Frost.MEDIUM -> 5
+        Frost.HEAVY -> 7
+    }
+    val blurredBackdrop: ImageBitmap? by produceState<ImageBitmap?>(initialValue = null, backdrop, blurRadius) {
+        val src = backdrop
+        if (src == null) {
+            value = null
+            return@produceState
+        }
+        value = withContext(Dispatchers.Default) {
+            runCatching { frostThumbBitmap(src, radius = blurRadius).asImageBitmap() }.getOrNull()
+        }
+    }
     Box(
         modifier = Modifier
             .shadow(
                 elevation = elevation,
                 shape = shape,
-                ambientColor = Color.Black.copy(alpha = 0.75f),
-                spotColor = Color.Black.copy(alpha = 0.85f),
+                ambientColor = FrostedShadowAmbient,
+                spotColor = FrostedShadowSpot,
             )
             .clip(shape)
-            .background(FlowSurface)
-            .border(width = 1.dp, color = FlowLine, shape = shape),
+            .background(brush = FrostedFillBrush)
+            .border(width = 1.dp, brush = FrostedRimBrush, shape = shape),
     ) {
+        blurredBackdrop?.let { img ->
+            Image(
+                bitmap = img,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.Medium,
+                modifier = Modifier.matchParentSize(),
+                alpha = backdropAlpha,
+            )
+        }
         Box(modifier = Modifier.padding(padding), content = content)
     }
 }
@@ -157,11 +224,12 @@ fun FrostedPanel(
 /** Only used if a screen wants the blurred photo as a background layer. */
 @Composable
 fun FrostedBackdrop(backdrop: Bitmap?, alpha: Float = 0.10f) {
-    if (backdrop == null) return
+    val imageBitmap = remember(backdrop) { backdrop?.asImageBitmap() } ?: return
     Image(
-        bitmap = backdrop.asImageBitmap(),
+        bitmap = imageBitmap,
         contentDescription = null,
         contentScale = ContentScale.Crop,
+        filterQuality = FilterQuality.Medium,
         modifier = Modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(0.dp)),

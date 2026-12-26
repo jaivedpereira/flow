@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- export sheet: profiles & EXIF privacy -->
+    <string name="v19_export_profiles_title">EXPORTPROFILE</string>
+    <string name="v19_export_profile_save_chip">+ Speichern</string>
+    <string name="v19_export_profile_save_title">EXPORTPROFIL SPEICHERN</string>
+    <string name="v19_export_profile_save_hint">Speichert Format, Größe, Qualität und EXIF-Option zur Wiederverwendung.</string>
+    <string name="v19_export_profile_name_placeholder">Profilname</string>
+    <string name="v19_export_profile_cancel">ABBRECHEN</string>
+    <string name="v19_export_profile_save_confirm">SPEICHERN</string>
+    <string name="v19_export_privacy_title">METADATEN &amp; DATENSCHUTZ</string>
+    <string name="v19_export_strip_exif_title">EXIF-Metadaten entfernen</string>
+    <string name="v19_export_strip_exif_on">Entfernt Kamera-, Objektiv- &amp; GPS-Daten für Privatsphäre</string>
+    <string name="v19_export_strip_exif_off">Behält Kamera- &amp; Objektiv-EXIF (GPS wird nie exportiert)</string>
+
+    <!-- scopes, analog grain & recipes -->
+    <string name="v19_scope_hist">HIST</string>
+    <string name="v19_scope_wave">WELLE</string>
+    <string name="v19_scope_vec">VEK</string>
+    <string name="v19_grain_analog_title">ANALOGES KORN</string>
+    <string name="v19_grain_size">Größe</string>
+    <string name="v19_grain_roughness">Rauheit</string>
+    <string name="v19_grain_color">Farbe</string>
+    <string name="v19_grain_shadows">Tiefen</string>
+    <string name="v19_recipe_import">IMPORT</string>
+    <string name="v19_recipe_share_cd">Rezept teilen</string>
+
+    <!-- border / EXIF & film frame -->
+    <string name="v19_frame_style_title">RAHMENSTIL</string>
+    <string name="v19_frame_none">Keiner</string>
+    <string name="v19_frame_clean">Schlicht</string>
+    <string name="v19_frame_exif_light">EXIF Hell</string>
+    <string name="v19_frame_exif_dark">EXIF Dunkel</string>
+    <string name="v19_frame_film">Film</string>
+    <string name="v19_frame_show_lut">LUT-Name anzeigen</string>
+    <string name="v19_frame_show_lut_hint">Zeigt den aktiven Cube-Namen auf dem Rahmen</string>
+    <string name="v19_frame_no_exif">Keine EXIF-Daten im Foto gefunden</string>
+    <string name="v19_frame_meta_title">EXIF-VORSCHAU</string>
+
+    <!-- per-layer masks -->
+    <string name="v19_layer_mask_badge">MASKE</string>
+    <string name="v19_layer_mask_active">Ebenenmaske aktiv</string>
+    <string name="v19_layer_mask_edit">MASKE BEARBEITEN</string>
+    <string name="v19_layer_mask_clear">LÖSCHEN</string>
+    <string name="v19_layer_mask_cd">Ebenenmaske bearbeiten</string>
+
+</resources>

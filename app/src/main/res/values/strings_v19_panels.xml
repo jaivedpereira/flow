@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- export sheet: profiles & EXIF privacy -->
+    <string name="v19_export_profiles_title">EXPORT PROFILES</string>
+    <string name="v19_export_profile_save_chip">+ Save</string>
+    <string name="v19_export_profile_save_title">SAVE EXPORT PROFILE</string>
+    <string name="v19_export_profile_save_hint">Saves format, size, quality and EXIF preference for quick reuse.</string>
+    <string name="v19_export_profile_name_placeholder">Profile name</string>
+    <string name="v19_export_profile_cancel">CANCEL</string>
+    <string name="v19_export_profile_save_confirm">SAVE</string>
+    <string name="v19_export_privacy_title">METADATA &amp; PRIVACY</string>
+    <string name="v19_export_strip_exif_title">Strip EXIF metadata</string>
+    <string name="v19_export_strip_exif_on">Strips camera, lens &amp; GPS metadata for privacy</string>
+    <string name="v19_export_strip_exif_off">Preserves camera &amp; lens EXIF (GPS is never exported)</string>
+
+    <!-- scopes, analog grain & recipes -->
+    <string name="v19_scope_hist">HIST</string>
+    <string name="v19_scope_wave">WAVE</string>
+    <string name="v19_scope_vec">VEC</string>
+    <string name="v19_grain_analog_title">ANALOG GRAIN</string>
+    <string name="v19_grain_size">Size</string>
+    <string name="v19_grain_roughness">Roughness</string>
+    <string name="v19_grain_color">Colour</string>
+    <string name="v19_grain_shadows">Shadows</string>
+    <string name="v19_recipe_import">IMPORT</string>
+    <string name="v19_recipe_share_cd">Share recipe</string>
+
+    <!-- border / EXIF & film frame -->
+    <string name="v19_frame_style_title">FRAME STYLE</string>
+    <string name="v19_frame_none">None</string>
+    <string name="v19_frame_clean">Clean</string>
+    <string name="v19_frame_exif_light">EXIF Light</string>
+    <string name="v19_frame_exif_dark">EXIF Dark</string>
+    <string name="v19_frame_film">Film</string>
+    <string name="v19_frame_show_lut">Show LUT name</string>
+    <string name="v19_frame_show_lut_hint">Stamp active cube name on the frame</string>
+    <string name="v19_frame_no_exif">No EXIF found in photo</string>
+    <string name="v19_frame_meta_title">EXIF PREVIEW</string>
+
+    <!-- per-layer masks -->
+    <string name="v19_layer_mask_badge">MASK</string>
+    <string name="v19_layer_mask_active">Layer mask active</string>
+    <string name="v19_layer_mask_edit">EDIT MASK</string>
+    <string name="v19_layer_mask_clear">CLEAR</string>
+    <string name="v19_layer_mask_cd">Edit layer mask</string>
+
+</resources>

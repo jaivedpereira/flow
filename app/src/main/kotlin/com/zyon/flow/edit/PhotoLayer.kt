@@ -57,6 +57,9 @@ data class PhotoLayer(
 
     // ---- STICKER
     val sticker: StickerLayer? = null,
+
+    /** Optional per-layer mask id persisted via [MaskStore] (`layer_<maskId>.png`). */
+    val maskId: String? = null,
 ) {
     /** Shown under the thumbnail. */
     val displayName: String

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- per-layer masks & brush erase -->
+    <string name="v19_layer_mask_banner">Masking layer: %1$s</string>
+    <string name="v19_layer_mask_done">DONE</string>
+    <string name="v19_layer_mask_cleared">Layer mask cleared</string>
+    <string name="v19_brush_paint">PAINT</string>
+    <string name="v19_brush_erase">ERASE</string>
+
+    <!-- snapshots / versions -->
+    <string name="v19_snapshots_title">VERSIONS</string>
+    <string name="v19_snapshots_subtitle">Save and switch non-destructive edit versions</string>
+    <string name="v19_snapshot_default_name">Version %1$d</string>
+    <string name="v19_snapshot_name_hint">Version name</string>
+    <string name="v19_snapshot_save">SAVE</string>
+    <string name="v19_snapshot_saved">Saved %1$s</string>
+    <string name="v19_snapshot_restored">Restored %1$s</string>
+    <string name="v19_snapshot_renamed">Renamed to %1$s</string>
+    <string name="v19_snapshot_deleted">Version deleted</string>
+    <string name="v19_snapshot_rename">RENAME</string>
+    <string name="v19_snapshot_empty">No versions yet. Save the current look to compare A/B/C.</string>
+
+    <!-- LUT contact sheet -->
+    <string name="v19_cubes_compare">COMPARE</string>
+
+    <!-- offline recipe sharing & QR -->
+    <string name="v19_recipe_import_title">IMPORT RECIPE</string>
+    <string name="v19_recipe_import_hint">Open a .flowrecipe file or paste a FLOW1: code</string>
+    <string name="v19_recipe_import_file">OPEN .FLOWRECIPE FILE</string>
+    <string name="v19_recipe_code_placeholder">Paste FLOW1: code or JSON</string>
+    <string name="v19_recipe_import_apply">IMPORT</string>
+    <string name="v19_recipe_imported">Imported %1$s</string>
+    <string name="v19_recipe_import_failed">Invalid recipe file or code</string>
+    <string name="v19_recipe_share_title">SHARE RECIPE</string>
+    <string name="v19_recipe_share_subtitle">Offline sharing — no internet needed</string>
+    <string name="v19_recipe_export_file">Export .flowrecipe file</string>
+    <string name="v19_recipe_export_file_hint">Save portable JSON recipe to Files</string>
+    <string name="v19_recipe_exported">Exported %1$s</string>
+    <string name="v19_recipe_export_failed">Could not export recipe</string>
+    <string name="v19_recipe_copy_code">Copy FLOW1: code</string>
+    <string name="v19_recipe_copy_code_hint">Compact text code for messages or notes</string>
+    <string name="v19_recipe_code_copied">FLOW1: code copied</string>
+    <string name="v19_recipe_show_qr">Show QR code</string>
+    <string name="v19_recipe_show_qr_hint">Scannable offline recipe code</string>
+    <string name="v19_recipe_qr_title">RECIPE QR CODE</string>
+    <string name="v19_recipe_qr_hint">Scan or share this offline FLOW1: code</string>
+    <string name="v19_recipe_qr_too_large">This recipe exceeds QR capacity. Export as a .flowrecipe file or copy the FLOW1: code instead.</string>
+    <string name="v19_close">CLOSE</string>
+
+</resources>

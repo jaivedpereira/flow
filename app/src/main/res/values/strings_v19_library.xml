@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- edit latest photo & launcher shortcut -->
+    <string name="v19_shortcut_edit_latest_short">Edit latest</string>
+    <string name="v19_shortcut_edit_latest_long">Edit latest photo</string>
+    <string name="v19_home_edit_latest">Edit latest</string>
+    <string name="v19_home_edit_latest_hint">Open your newest photo right away</string>
+    <string name="v19_edit_latest_empty">No photos found on device</string>
+    <string name="v19_edit_latest_perm_denied">Photo permission needed to open latest shot</string>
+
+    <!-- storage breakdown -->
+    <string name="v19_storage_thumb_cache">Thumbnail cache</string>
+
+    <!-- enhanced batch -->
+    <string name="v19_batch_step_aspect">3 · CROP / ASPECT</string>
+    <string name="v19_batch_aspect_keep">Keep</string>
+    <string name="v19_batch_step_profile">4 · EXPORT PROFILE</string>
+    <string name="v19_batch_step_caption">5 · CAPTION (OPTIONAL)</string>
+    <string name="v19_batch_step_format">6 · FORMAT &amp; QUALITY</string>
+    <string name="v19_export_strip_exif">Strip EXIF metadata</string>
+    <string name="v19_export_strip_exif_hint">Remove camera &amp; lens tags on export</string>
+    <string name="v19_export_keep_exif_hint">Keep camera tags (GPS never exported)</string>
+    <string name="v19_batch_succeeded_count">%1$d ok</string>
+    <string name="v19_batch_processing">Exporting %1$d of %2$d</string>
+
+</resources>

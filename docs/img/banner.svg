@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-label="Flow v1.9 — Open-source offline photo editor for Android">
+  <defs>
+    <radialGradient id="duskGlow" cx="50%" cy="44%" r="54%">
+      <stop offset="0%" stop-color="#965268" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#563A6C" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#06050A" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="emberGlow" cx="62%" cy="32%" r="36%">
+      <stop offset="0%" stop-color="#F0B296" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#06050A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glassPill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.13"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#F0B296" stop-opacity="0.10"/>
+    </linearGradient>
+    <linearGradient id="glassBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="50%" stop-color="#EDE7DC" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#F0B296" stop-opacity="0.24"/>
+    </linearGradient>
+    <linearGradient id="dividerGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#EDE7DC" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#EDE7DC" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#EDE7DC" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path d="M 60 0 L 0 0 0 60" fill="none" stroke="#FFFFFF" stroke-opacity="0.035" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Studio dark backdrop -->
+  <rect width="1200" height="420" rx="18" fill="#06050A"/>
+  <rect width="1200" height="420" rx="18" fill="url(#grid)"/>
+  <rect width="1200" height="420" rx="18" fill="url(#duskGlow)"/>
+  <rect width="1200" height="420" rx="18" fill="url(#emberGlow)"/>
+
+  <!-- Viewfinder corner brackets -->
+  <g stroke="#EDE7DC" stroke-opacity="0.28" stroke-width="1.5" fill="none" stroke-linecap="round">
+    <path d="M 38 62 L 38 38 L 62 38"/>
+    <path d="M 1162 62 L 1162 38 L 1138 38"/>
+    <path d="M 38 358 L 38 382 L 62 382"/>
+    <path d="M 1162 358 L 1162 382 L 1138 382"/>
+  </g>
+
+  <!-- Floating Liquid Glass status pill -->
+  <g transform="translate(454, 48)">
+    <rect width="292" height="32" rx="16" fill="url(#glassPill)" stroke="url(#glassBorder)" stroke-width="1"/>
+    <circle cx="20" cy="16" r="3.5" fill="#F0B296"/>
+    <text x="154" y="20" text-anchor="middle" fill="#EDE7DC" fill-opacity="0.88" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" letter-spacing="1.8">V1.9 · LIQUID GLASS · OFFLINE</text>
+  </g>
+
+  <!-- Isometric LUT Cube icon (exact Flow icon geometry & dusk palette) -->
+  <g transform="translate(388, 128) scale(1.18)">
+    <!-- Subtle glass tile -->
+    <rect x="-14" y="-14" width="128" height="128" rx="26" fill="url(#glassPill)" stroke="url(#glassBorder)" stroke-width="1"/>
+    <g transform="translate(-4, -4)">
+      <!-- Left face -->
+      <path d="M54,54 L54,90 L22.824,72 L22.824,36 Z" fill="#181222"/>
+      <!-- Right face -->
+      <path d="M54,54 L54,90 L85.176,72 L85.176,36 Z" fill="#2E1C20"/>
+      <!-- Top LUT gradient bands -->
+      <path d="M54,54 L22.824,36 L29.059,32.4 L60.235,50.4 Z" fill="#F7E2CE"/>
+      <path d="M60.235,50.4 L29.059,32.4 L35.294,28.8 L66.471,46.8 Z" fill="#F0B296"/>
+      <path d="M66.471,46.8 L35.294,28.8 L41.529,25.2 L72.706,43.2 Z" fill="#D67A68"/>
+      <path d="M72.706,43.2 L41.529,25.2 L47.765,21.6 L78.941,39.6 Z" fill="#965268"/>
+      <path d="M78.941,39.6 L47.765,21.6 L54,18 L85.176,36 Z" fill="#563A6C"/>
+      <!-- Crisp edges -->
+      <g fill="none" stroke="#8C7476" stroke-width="1.2" stroke-linejoin="round">
+        <path d="M54,54 L22.824,36 L54,18 L85.176,36 Z"/>
+        <path d="M54,54 L54,90 L22.824,72 L22.824,36 Z"/>
+        <path d="M54,54 L54,90 L85.176,72 L85.176,36 Z"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- Editorial Wordmark -->
+  <text x="556" y="218" fill="#EDE7DC" font-family="Georgia, 'Playfair Display', 'Times New Roman', serif" font-size="112" font-weight="600" letter-spacing="4">flow</text>
+  <text x="560" y="252" fill="#A69F96" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="17" letter-spacing="0.4">Open-source color grading &amp; look studio for Android</text>
+
+  <!-- Hairline divider -->
+  <rect x="200" y="302" width="800" height="1" fill="url(#dividerGrad)"/>
+
+  <!-- Feature specs row -->
+  <text x="600" y="340" text-anchor="middle" fill="#B5ADA4" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12.5" letter-spacing="1.6">269 3D LUTS  ·  17 EFFECTS  ·  PER-LAYER MASKS  ·  SCOPES  ·  EXIF FRAMES  ·  ZERO INTERNET</text>
+  <text x="600" y="370" text-anchor="middle" fill="#78736D" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12.5">No account · No cloud · No subscription · GPL v3</text>
+</svg>

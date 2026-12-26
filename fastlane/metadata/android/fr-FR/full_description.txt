@@ -1,0 +1,12 @@
+Flow est un éditeur photo gratuit, open source et 100 % hors ligne pour Android dédié à l'étalonnage couleur — sans compte, sans cloud, sans publicité et sans permission INTERNET.
+
+Fonctions clés :
+• 269 LUTs 3D intégrées avec recherche, favoris, empilement, import/export .cube et planche-contact de comparaison de LUTs.
+• Pile de calques complète avec 6 modes de fusion et masques par calque.
+• 5 types de masques (Pinceau avec loupe, Linéaire, Radial, Luminance, Couleur) et retouche de taches.
+• Couleur pro : roues 3 voies, courbes RVB, TSL 8 bandes, grain argentique avancé, 17 effets et Histogramme / Waveform / Vectorscope en direct.
+• Versions (Snapshots A/B/C) non destructives sans dupliquer l'image.
+• Cadres EXIF et film 35mm avec nom de LUT optionnel.
+• Partage de recettes hors ligne (.flowrecipe, codes FLOW1: et QR Code hors ligne).
+• Traitement par lot avec recadrage, profils d'export, progression en direct et contrôle EXIF (GPS jamais exporté).
+• Aperçu GPU AGSL sur Android 13+ avec export CPU déterministe.

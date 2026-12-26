@@ -6,6 +6,13 @@ package com.zyon.flow.ui
 
 import com.zyon.flow.R
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,7 +33,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +65,7 @@ import com.zyon.flow.ui.theme.FlowElevated
 import com.zyon.flow.ui.theme.FlowLine
 import com.zyon.flow.ui.theme.FlowText
 import com.zyon.flow.ui.theme.FlowTextDim
+import com.zyon.flow.ui.theme.LiquidMotion
 
 /** Shape chooser shown above the mask tools. */
 @Composable
@@ -97,13 +104,18 @@ fun MaskShapeRow(
             )
             MaskShape.entries.forEach { s ->
                 val active = s == shape
+                val chipBg by animateColorAsState(
+                    targetValue = if (active) FlowCream else FlowElevated.copy(alpha = 0.85f),
+                    animationSpec = LiquidMotion.expandSpec(),
+                    label = "maskShapeChipBg",
+                )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (active) FlowCream else FlowElevated)
-                        .border(1.dp, if (active) FlowCream else FlowLine, RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(chipBg)
+                        .border(1.dp, if (active) FlowCream else FlowLine.copy(alpha = 0.7f), RoundedCornerShape(999.dp))
                         .clickable { onShape(s) }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = 11.dp, vertical = 5.dp),
                 ) {
                     Text(
                         text = s.label.uppercase(),
@@ -117,63 +129,81 @@ fun MaskShapeRow(
             }
         }
 
-        if (shape == MaskShape.LUMA) {
-            SliderRow(stringResource(R.string.effects_min_luma), rangeMin, 0f..1f) { onRange(it, rangeMax) }
-            SliderRow(stringResource(R.string.effects_max_luma), rangeMax, 0f..1f) { onRange(rangeMin, it) }
-        }
-        if (shape == MaskShape.COLOUR) {
-            SliderRow(stringResource(R.string.hsl_hue), rangeHue.coerceIn(0f, 360f), 0f..360f) { onHue(it) }
-            SliderRow(stringResource(R.string.effects_range), rangeTolerance.coerceIn(4f, 180f), 4f..180f) { onTolerance(it) }
-        }
-        if (shape != MaskShape.BRUSH && shape != MaskShape.LUMA && shape != MaskShape.COLOUR) {
-            SliderRow(stringResource(R.string.effects_feather), geometry.feather, 0f..1f, resetValue = 0.35f) {
-                onGeometry(geometry.copy(feather = it))
+        AnimatedVisibility(
+            visible = shape == MaskShape.LUMA,
+            enter = expandVertically(LiquidMotion.expandSpec()) + fadeIn(tween(LiquidMotion.FastFadeDurationMs)),
+            exit = shrinkVertically(LiquidMotion.collapseSpec()) + fadeOut(tween(130)),
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                SliderRow(stringResource(R.string.effects_min_luma), rangeMin, 0f..1f) { onRange(it, rangeMax) }
+                SliderRow(stringResource(R.string.effects_max_luma), rangeMax, 0f..1f) { onRange(rangeMin, it) }
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 2.dp),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(FlowElevated)
-                            .border(1.dp, FlowLine, RoundedCornerShape(8.dp))
-                            .clickable { onGeometry(geometry.copy(invert = !geometry.invert)) }
-                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = if (geometry.invert) {
-                                stringResource(R.string.effects_inverted)
-                            } else {
-                                stringResource(R.string.effects_invert)
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 8.sp,
-                            letterSpacing = 0.8.sp,
-                            color = if (geometry.invert) FlowCream else FlowTextDim,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (additive) FlowCream else FlowElevated)
-                            .border(1.dp, if (additive) FlowCream else FlowLine, RoundedCornerShape(8.dp))
-                            .clickable { onAdditive(!additive) }
-                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = if (additive) {
-                                stringResource(R.string.effects_adding)
-                            } else {
-                                stringResource(R.string.effects_replacing)
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 8.sp,
-                            letterSpacing = 0.8.sp,
-                            color = if (additive) Color.Black else FlowTextDim,
-                        )
+        }
+        AnimatedVisibility(
+            visible = shape == MaskShape.COLOUR,
+            enter = expandVertically(LiquidMotion.expandSpec()) + fadeIn(tween(LiquidMotion.FastFadeDurationMs)),
+            exit = shrinkVertically(LiquidMotion.collapseSpec()) + fadeOut(tween(130)),
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                SliderRow(stringResource(R.string.hsl_hue), rangeHue.coerceIn(0f, 360f), 0f..360f) { onHue(it) }
+                SliderRow(stringResource(R.string.effects_range), rangeTolerance.coerceIn(4f, 180f), 4f..180f) { onTolerance(it) }
+            }
+        }
+        AnimatedVisibility(
+            visible = shape != MaskShape.BRUSH && shape != MaskShape.LUMA && shape != MaskShape.COLOUR,
+            enter = expandVertically(LiquidMotion.expandSpec()) + fadeIn(tween(LiquidMotion.FastFadeDurationMs)),
+            exit = shrinkVertically(LiquidMotion.collapseSpec()) + fadeOut(tween(130)),
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                SliderRow(stringResource(R.string.effects_feather), geometry.feather, 0f..1f, resetValue = 0.35f) {
+                    onGeometry(geometry.copy(feather = it))
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 2.dp),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(FlowElevated)
+                                .border(1.dp, FlowLine, RoundedCornerShape(999.dp))
+                                .clickable { onGeometry(geometry.copy(invert = !geometry.invert)) }
+                                .padding(horizontal = 11.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = if (geometry.invert) {
+                                    stringResource(R.string.effects_inverted)
+                                } else {
+                                    stringResource(R.string.effects_invert)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 8.sp,
+                                letterSpacing = 0.8.sp,
+                                color = if (geometry.invert) FlowCream else FlowTextDim,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (additive) FlowCream else FlowElevated)
+                                .border(1.dp, if (additive) FlowCream else FlowLine, RoundedCornerShape(999.dp))
+                                .clickable { onAdditive(!additive) }
+                                .padding(horizontal = 11.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = if (additive) {
+                                    stringResource(R.string.effects_adding)
+                                } else {
+                                    stringResource(R.string.effects_replacing)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 8.sp,
+                                letterSpacing = 0.8.sp,
+                                color = if (additive) Color.Black else FlowTextDim,
+                            )
+                        }
                     }
                 }
             }
@@ -527,13 +557,18 @@ fun StickerPanel(
 
 @Composable
 private fun Chip(label: String, active: Boolean, onClick: () -> Unit) {
+    val bg by animateColorAsState(
+        targetValue = if (active) FlowCream else FlowElevated.copy(alpha = 0.85f),
+        animationSpec = LiquidMotion.expandSpec(),
+        label = "overlayChipBg",
+    )
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (active) FlowCream else FlowElevated)
-            .border(1.dp, if (active) FlowCream else FlowLine, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .border(1.dp, if (active) FlowCream else FlowLine.copy(alpha = 0.7f), RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         Text(
             text = label,

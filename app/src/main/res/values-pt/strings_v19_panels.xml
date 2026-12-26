@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- export sheet: profiles & EXIF privacy -->
+    <string name="v19_export_profiles_title">PERFIS DE EXPORTAÇÃO</string>
+    <string name="v19_export_profile_save_chip">+ Salvar</string>
+    <string name="v19_export_profile_save_title">SALVAR PERFIL DE EXPORTAÇÃO</string>
+    <string name="v19_export_profile_save_hint">Salva formato, tamanho, qualidade e opção de EXIF para reutilizar.</string>
+    <string name="v19_export_profile_name_placeholder">Nome do perfil</string>
+    <string name="v19_export_profile_cancel">CANCELAR</string>
+    <string name="v19_export_profile_save_confirm">SALVAR</string>
+    <string name="v19_export_privacy_title">METADADOS E PRIVACIDADE</string>
+    <string name="v19_export_strip_exif_title">Remover metadados EXIF</string>
+    <string name="v19_export_strip_exif_on">Remove dados de câmera, lente e GPS por privacidade</string>
+    <string name="v19_export_strip_exif_off">Preserva EXIF de câmera e lente (GPS nunca é exportado)</string>
+
+    <!-- scopes, analog grain & recipes -->
+    <string name="v19_scope_hist">HIST</string>
+    <string name="v19_scope_wave">ONDA</string>
+    <string name="v19_scope_vec">VETOR</string>
+    <string name="v19_grain_analog_title">GRÃO ANALÓGICO</string>
+    <string name="v19_grain_size">Tamanho</string>
+    <string name="v19_grain_roughness">Aspereza</string>
+    <string name="v19_grain_color">Cor</string>
+    <string name="v19_grain_shadows">Sombras</string>
+    <string name="v19_recipe_import">IMPORTAR</string>
+    <string name="v19_recipe_share_cd">Compartilhar receita</string>
+
+    <!-- border / EXIF & film frame -->
+    <string name="v19_frame_style_title">ESTILO DE MOLDURA</string>
+    <string name="v19_frame_none">Nenhuma</string>
+    <string name="v19_frame_clean">Limpa</string>
+    <string name="v19_frame_exif_light">EXIF Claro</string>
+    <string name="v19_frame_exif_dark">EXIF Escuro</string>
+    <string name="v19_frame_film">Filme</string>
+    <string name="v19_frame_show_lut">Mostrar nome do LUT</string>
+    <string name="v19_frame_show_lut_hint">Grava o nome do cube ativo na moldura</string>
+    <string name="v19_frame_no_exif">Nenhum EXIF encontrado na foto</string>
+    <string name="v19_frame_meta_title">PRÉVIA EXIF</string>
+
+    <!-- per-layer masks -->
+    <string name="v19_layer_mask_badge">MÁSCARA</string>
+    <string name="v19_layer_mask_active">Máscara da camada ativa</string>
+    <string name="v19_layer_mask_edit">EDITAR MÁSCARA</string>
+    <string name="v19_layer_mask_clear">LIMPAR</string>
+    <string name="v19_layer_mask_cd">Editar máscara da camada</string>
+
+</resources>

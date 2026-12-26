@@ -12,43 +12,49 @@
 package com.zyon.flow.ui
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -59,6 +65,9 @@ import com.zyon.flow.R
 import com.zyon.flow.ui.theme.FlowCream
 import com.zyon.flow.ui.theme.FlowText
 import com.zyon.flow.ui.theme.FlowTextDim
+import com.zyon.flow.ui.theme.GlassTint
+import com.zyon.flow.ui.theme.LiquidMotion
+import com.zyon.flow.ui.theme.glass
 
 /** Which part of the pipeline is running, so the text is honest. */
 enum class RenderStage(val labelRes: Int) {
@@ -81,62 +90,90 @@ fun RenderOverlay(
     preview: Bitmap? = null,
     caption: String? = null,
 ) {
-    if (!visible) return
-
-    // the backdrop is the photo itself, heavily dimmed: the editor is still there,
-    // just out of reach until the write finishes
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF0A0A0D).copy(alpha = 0.86f))
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent().changes.forEach { it.consume() }
-                    }
-                }
-            },
-        contentAlignment = Alignment.Center,
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(LiquidMotion.StandardFadeDurationMs)),
+        exit = fadeOut(tween(LiquidMotion.FastFadeDurationMs)),
     ) {
-        if (preview != null) {
-            Image(
-                bitmap = preview.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                // Crop keeps the photo's proportion behind the overlay too
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(0.10f),
-            )
-        }
-
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.widthIn(max = 320.dp),
+        // the backdrop is the photo itself, heavily dimmed: the editor is still there,
+        // just out of reach until the write finishes
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF0A0A0D).copy(alpha = 0.80f))
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent().changes.forEach { it.consume() }
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center,
         ) {
-            Spinner()
+            if (preview != null) {
+                val previewBitmap = remember(preview) { preview.asImageBitmap() }
+                Image(
+                    bitmap = previewBitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    filterQuality = FilterQuality.High,
+                    // Crop keeps the photo's proportion behind the overlay too
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(0.14f),
+                )
+            }
 
-            Spacer(Modifier.height(22.dp))
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .widthIn(max = 300.dp)
+                    .fillMaxWidth(0.82f)
+                    .glass(
+                        shape = RoundedCornerShape(26.dp),
+                        tint = GlassTint.PANEL,
+                        elevation = 22.dp,
+                        rimAlpha = 0.30f,
+                    )
+                    .padding(horizontal = 24.dp, vertical = 26.dp),
+            ) {
+                Spinner()
 
-            Text(
-                text = caption ?: stageLabel(stage),
-                color = FlowText,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.4.sp,
-            )
+                Spacer(Modifier.height(20.dp))
 
-            Spacer(Modifier.height(6.dp))
+                AnimatedContent(
+                    targetState = caption ?: stageLabel(stage),
+                    transitionSpec = {
+                        (fadeIn(tween(LiquidMotion.FastFadeDurationMs)) +
+                            scaleIn(LiquidMotion.expandSpec(), initialScale = 0.96f))
+                            .togetherWith(
+                                fadeOut(tween(120)) +
+                                    scaleOut(LiquidMotion.collapseSpec(), targetScale = 0.96f),
+                            )
+                    },
+                    label = "renderStageLabel",
+                ) { title ->
+                    Text(
+                        text = title,
+                        color = FlowText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.4.sp,
+                    )
+                }
 
-            Text(
-                text = stageHint(stage),
-                color = FlowTextDim,
-                fontSize = 9.sp,
-            )
+                Spacer(Modifier.height(6.dp))
 
-            Spacer(Modifier.height(18.dp))
+                Text(
+                    text = stageHint(stage),
+                    color = FlowTextDim,
+                    fontSize = 9.sp,
+                )
 
-            ProgressBar(progress)
+                Spacer(Modifier.height(18.dp))
+
+                ProgressBar(progress)
+            }
         }
     }
 }
@@ -144,7 +181,7 @@ fun RenderOverlay(
 @Composable
 private fun Spinner() {
     val transition = rememberInfiniteTransition(label = "render-spin")
-    val angle by transition.animateFloat(
+    val angle = transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
@@ -158,7 +195,7 @@ private fun Spinner() {
         Canvas(
             modifier = Modifier
                 .size(46.dp)
-                .rotate(angle),
+                .graphicsLayer { rotationZ = angle.value },
         ) {
             val w = size.minDimension * 0.085f
             // faint full ring
@@ -189,6 +226,10 @@ private fun Spinner() {
     }
 }
 
+private val ProgressFillBrush = Brush.horizontalGradient(
+    listOf(FlowCream.copy(alpha = 0.55f), FlowCream),
+)
+
 @Composable
 private fun ProgressBar(progress: Float?) {
     Box(
@@ -199,23 +240,21 @@ private fun ProgressBar(progress: Float?) {
             .background(FlowCream.copy(alpha = 0.12f)),
     ) {
         if (progress != null) {
+            val smoothProgress by animateFloatAsState(
+                targetValue = progress.coerceIn(0f, 1f),
+                animationSpec = LiquidMotion.IndicatorSpring,
+                label = "renderSmoothProgress",
+            )
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                    .fillMaxWidth(smoothProgress)
                     .height(3.dp)
                     .clip(CircleShape)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(FlowCream.copy(alpha = 0.55f), FlowCream),
-                        ),
-                    ),
+                    .background(ProgressFillBrush),
             )
         } else {
-            // indeterminate: a short bright segment sliding across.
-            // BoxWithConstraints gives the real width, which is the only clean way
-            // to place by fraction without measuring by hand.
             val transition = rememberInfiniteTransition(label = "render-bar")
-            val shift by transition.animateFloat(
+            val shift = transition.animateFloat(
                 initialValue = 0f,
                 targetValue = 1f,
                 animationSpec = infiniteRepeatable(
@@ -227,11 +266,12 @@ private fun ProgressBar(progress: Float?) {
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                 val track = maxWidth
                 val segment = track * 0.34f
-                // travel from fully off the left edge to fully off the right
                 val travel = track + segment
                 Box(
                     modifier = Modifier
-                        .offset(x = segment * -1 + travel * shift)
+                        .graphicsLayer {
+                            translationX = (-segment + travel * shift.value).toPx()
+                        }
                         .width(segment)
                         .height(3.dp)
                         .clip(CircleShape)

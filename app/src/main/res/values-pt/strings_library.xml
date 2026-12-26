@@ -90,4 +90,10 @@
     <string name="lib_about_language_hint">Escolha o idioma do aplicativo sem mudar o idioma do celular.</string>
     <string name="lang_system">Sistema</string>
 
+    <!-- v1.9 editorial studio home -->
+    <string name="home_import_cube">Importar .CUBE</string>
+    <string name="home_batch_edit">Edição em lote</string>
+    <string name="home_saved_recipes">Receitas salvas</string>
+    <string name="home_recipe_apply">Aplicar</string>
+
 </resources>

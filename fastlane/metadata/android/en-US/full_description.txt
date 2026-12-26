@@ -1,0 +1,14 @@
+Flow is a free, open-source, 100% offline photo editor for Android focused on color grading and custom looks — no account, no cloud, no ads, and no INTERNET permission.
+
+Core tools:
+• 269 built-in 3D LUT cubes with search, favorites, multi-cube stacking, .cube import/export, and a side-by-side LUT Contact Sheet.
+• Full layer stack with 6 blend modes (Normal, Multiply, Screen, Overlay, Soft Light, Luminosity) and per-layer masks.
+• 5 mask types (Brush with Paint/Erase + magnifying Loupe, Linear, Radial, Luminance, Color) and Spot Removal.
+• Pro color controls: 3-way color wheels, monotone cubic RGB curves, 8-band HSL, advanced analog film grain, 17 algorithmic effects, and live Histogram / Waveform / Vectorscope.
+• Non-destructive Snapshots (A/B/C versions) without duplicating photo files.
+• Editorial EXIF & 35mm Film Frames with optional LUT stamp.
+• Offline Recipe sharing via .flowrecipe files, compact FLOW1: codes, and offline QR codes.
+• Batch editing with crop ratios, saved Export Profiles, live progress, and EXIF privacy controls (GPS is never exported).
+• GPU-accelerated live preview on Android 13+ (AGSL) with deterministic CPU export.
+
+Privacy by design: Flow does not request the INTERNET permission. All edits, projects, masks, recipes, and caches stay strictly on your device.

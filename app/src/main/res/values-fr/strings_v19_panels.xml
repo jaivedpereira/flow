@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- export sheet: profiles & EXIF privacy -->
+    <string name="v19_export_profiles_title">PROFILS D\'EXPORT</string>
+    <string name="v19_export_profile_save_chip">+ Enregistrer</string>
+    <string name="v19_export_profile_save_title">ENREGISTRER LE PROFIL</string>
+    <string name="v19_export_profile_save_hint">Enregistre format, taille, qualité et option EXIF pour réutilisation.</string>
+    <string name="v19_export_profile_name_placeholder">Nom du profil</string>
+    <string name="v19_export_profile_cancel">ANNULER</string>
+    <string name="v19_export_profile_save_confirm">ENREGISTRER</string>
+    <string name="v19_export_privacy_title">MÉTADONNÉES ET VIE PRIVÉE</string>
+    <string name="v19_export_strip_exif_title">Supprimer les métadonnées EXIF</string>
+    <string name="v19_export_strip_exif_on">Supprime boîtier, objectif et GPS pour la confidentialité</string>
+    <string name="v19_export_strip_exif_off">Conserve les EXIF boîtier et objectif (GPS jamais exporté)</string>
+
+    <!-- scopes, analog grain & recipes -->
+    <string name="v19_scope_hist">HIST</string>
+    <string name="v19_scope_wave">ONDE</string>
+    <string name="v19_scope_vec">VEC</string>
+    <string name="v19_grain_analog_title">GRAIN ARGENTIQUE</string>
+    <string name="v19_grain_size">Taille</string>
+    <string name="v19_grain_roughness">Granularité</string>
+    <string name="v19_grain_color">Couleur</string>
+    <string name="v19_grain_shadows">Ombres</string>
+    <string name="v19_recipe_import">IMPORTER</string>
+    <string name="v19_recipe_share_cd">Partager la recette</string>
+
+    <!-- border / EXIF & film frame -->
+    <string name="v19_frame_style_title">STYLE DE CADRE</string>
+    <string name="v19_frame_none">Aucun</string>
+    <string name="v19_frame_clean">Simple</string>
+    <string name="v19_frame_exif_light">EXIF Clair</string>
+    <string name="v19_frame_exif_dark">EXIF Sombre</string>
+    <string name="v19_frame_film">Pellicule</string>
+    <string name="v19_frame_show_lut">Afficher le nom du LUT</string>
+    <string name="v19_frame_show_lut_hint">Inscrit le nom du cube actif sur le cadre</string>
+    <string name="v19_frame_no_exif">Aucun EXIF trouvé dans la photo</string>
+    <string name="v19_frame_meta_title">APERÇU EXIF</string>
+
+    <!-- per-layer masks -->
+    <string name="v19_layer_mask_badge">MASQUE</string>
+    <string name="v19_layer_mask_active">Masque de calque actif</string>
+    <string name="v19_layer_mask_edit">MODIFIER MASQUE</string>
+    <string name="v19_layer_mask_clear">EFFACER</string>
+    <string name="v19_layer_mask_cd">Modifier le masque du calque</string>
+
+</resources>

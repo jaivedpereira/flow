@@ -8,10 +8,23 @@
 
 package com.zyon.flow.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +41,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,6 +65,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -60,35 +76,57 @@ import androidx.compose.ui.unit.sp
 import com.zyon.flow.R
 import com.zyon.flow.edit.AppLanguage
 import com.zyon.flow.edit.AppLocale
-import com.zyon.flow.ui.theme.FlowBlack
+import com.zyon.flow.ui.theme.DarkroomAmbientBackdrop
+import com.zyon.flow.ui.theme.FlowCanvas
 import com.zyon.flow.ui.theme.FlowCream
-import com.zyon.flow.ui.theme.FlowElevated
-import com.zyon.flow.ui.theme.FlowLine
-import com.zyon.flow.ui.theme.FlowSurface
+import com.zyon.flow.ui.theme.FlowGlassRimTop
+import com.zyon.flow.ui.theme.FlowLiquidGlassDefaults
+import com.zyon.flow.ui.theme.FlowMono
+import com.zyon.flow.ui.theme.FlowText
 import com.zyon.flow.ui.theme.FlowTextDim
+import com.zyon.flow.ui.theme.GlassTint
+import com.zyon.flow.ui.theme.LiquidGlassBar
+import com.zyon.flow.ui.theme.LiquidGlassPill
+import com.zyon.flow.ui.theme.LiquidGlassScope
+import com.zyon.flow.ui.theme.LiquidGlassSurface
+import com.zyon.flow.ui.theme.LiquidMotion
+import com.zyon.flow.ui.theme.glass
+import com.zyon.flow.ui.theme.glassControl
+import com.zyon.flow.ui.theme.rememberLiquidGlassGroup
+import com.zyon.flow.ui.theme.rememberLiquidPressState
+import com.zyon.flow.ui.theme.sizedFor
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 private data class Slide(
     val titleRes: Int,
     val bodyRes: Int,
     val accent: List<Color>,
+    val auraPrimary: Color,
+    val auraSecondary: Color,
 )
 
 private val Slides = listOf(
     Slide(
-        R.string.onboard_1_title,
-        R.string.onboard_1_body,
-        listOf(Color(0xFFF7E2CE), Color(0xFFD67A68), Color(0xFF563A6C)),
+        titleRes = R.string.onboard_1_title,
+        bodyRes = R.string.onboard_1_body,
+        accent = listOf(Color(0xFFF7E2CE), Color(0xFFD67A68), Color(0xFF563A6C)),
+        auraPrimary = Color(0xFFD67A68),
+        auraSecondary = Color(0xFF563A6C),
     ),
     Slide(
-        R.string.onboard_2_title,
-        R.string.onboard_2_body,
-        listOf(Color(0xFF1A2533), Color(0xFF2E3A48), Color(0xFF0E1016)),
+        titleRes = R.string.onboard_2_title,
+        bodyRes = R.string.onboard_2_body,
+        accent = listOf(Color(0xFF3E5673), Color(0xFF233346), Color(0xFF0E131B)),
+        auraPrimary = Color(0xFF4A739C),
+        auraSecondary = Color(0xFF1F2D3D),
     ),
     Slide(
-        R.string.onboard_3_title,
-        R.string.onboard_3_body,
-        listOf(Color(0xFFEDE7DC), Color(0xFF8C7A68), Color(0xFF1E1C22)),
+        titleRes = R.string.onboard_3_title,
+        bodyRes = R.string.onboard_3_body,
+        accent = listOf(Color(0xFFEDE7DC), Color(0xFF8C7A68), Color(0xFF1E1C22)),
+        auraPrimary = Color(0xFFC9B49B),
+        auraSecondary = Color(0xFF4B423D),
     ),
 )
 
@@ -103,203 +141,431 @@ fun OnboardingScreen(
     var activeLang by remember { mutableStateOf(AppLocale.current(context)) }
     var showLangBar by remember { mutableStateOf(false) }
 
-    Column(
+    LiquidGlassScope(
         modifier = Modifier
             .fillMaxSize()
-            .background(FlowBlack)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .background(FlowCanvas),
     ) {
-        // top bar: step indicator + language pill + skip
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "${pager.currentPage + 1} / ${Slides.size}",
-                color = FlowTextDim.copy(alpha = 0.75f),
-                style = MaterialTheme.typography.labelSmall,
-                letterSpacing = 1.4.sp,
-                fontSize = 10.sp,
-            )
-            Box(
+        Box(modifier = Modifier.fillMaxSize()) {
+            // ---- Rich darkroom atmospheric backdrop + page-driven studio blooms for vivid refraction
+            DarkroomAmbientBackdrop(intensity = 1.15f)
+            OnboardingAmbientStage(pager = pager)
+
+            // ---- Centerpiece hero carousel
+            HorizontalPager(
+                state = pager,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (showLangBar) FlowCream else FlowElevated)
-                    .border(1.dp, if (showLangBar) FlowCream else FlowLine, RoundedCornerShape(10.dp))
-                    .clickable { showLangBar = !showLangBar }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-            ) {
-                Text(
-                    text = if (activeLang == AppLanguage.SYSTEM) {
-                        stringResource(R.string.lang_system)
-                    } else {
-                        activeLang.nativeName
-                    },
-                    color = if (showLangBar) Color.Black else FlowCream,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-            Text(
-                text = stringResource(R.string.onboard_skip),
-                color = FlowTextDim,
-                style = MaterialTheme.typography.labelMedium,
-                letterSpacing = 1.5.sp,
-                fontSize = 10.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onDone() }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            )
-        }
-        if (showLangBar) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-            ) {
-                items(AppLanguage.entries, key = { it.name }) { lang ->
-                    val selected = lang == activeLang
-                    val label = if (lang == AppLanguage.SYSTEM) {
-                        stringResource(R.string.lang_system)
-                    } else {
-                        lang.nativeName
-                    }
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(top = 64.dp, bottom = 144.dp),
+            ) { page ->
+                val slide = Slides[page]
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 32.dp)
+                        .graphicsLayer {
+                            val absOffset = abs(pager.getOffsetDistanceInPages(page)).coerceIn(0f, 1f)
+                            val contentScale = 1f - 0.08f * absOffset
+                            scaleX = contentScale
+                            scaleY = contentScale
+                            alpha = 1f - 0.42f * absOffset
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    // Studio emblem with luminous smoked glass bezel ring
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (selected) FlowCream else FlowElevated)
-                            .border(1.dp, if (selected) FlowCream else FlowLine, RoundedCornerShape(8.dp))
-                            .clickable {
-                                activeLang = lang
-                                showLangBar = false
-                                onSelectLanguage(lang)
+                            .size(226.dp)
+                            .graphicsLayer {
+                                translationX = -pager.getOffsetDistanceInPages(page) * 38f
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(220.dp)
+                                .glass(
+                                    shape = CircleShape,
+                                    tint = GlassTint.CONTROL,
+                                    elevation = 20.dp,
+                                    rimAlpha = 0.36f,
+                                )
+                                .padding(13.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(slide.accent))
+                                    .border(
+                                        width = 1.25.dp,
+                                        brush = Brush.verticalGradient(
+                                            listOf(
+                                                FlowGlassRimTop.copy(alpha = 0.55f),
+                                                Color.White.copy(alpha = 0.12f),
+                                            ),
+                                        ),
+                                        shape = CircleShape,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                SlideGlyph(page)
                             }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        }
+                    }
+
+                    Spacer(Modifier.height(40.dp))
+
+                    Text(
+                        text = stringResource(slide.titleRes),
+                        color = FlowCream,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 34.sp,
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    Text(
+                        text = stringResource(slide.bodyRes),
+                        color = FlowTextDim,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 24.sp,
+                    )
+                }
+            }
+
+            // ---- Floating Liquid Glass top bar + animated language drawer
+            val topGroup = rememberLiquidGlassGroup(mergeRadius = 16.dp)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LiquidGlassSurface(
+                        modifier = Modifier.height(38.dp),
+                        cornerRadius = 19.dp,
+                        tint = FlowLiquidGlassDefaults.ControlTint,
+                        group = topGroup,
+                        appearance = FlowLiquidGlassDefaults.Appearance.sizedFor(38.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                    ) {
+                        AnimatedContent(
+                            targetState = pager.currentPage + 1,
+                            transitionSpec = {
+                                fadeIn(tween(LiquidMotion.FastFadeDurationMs)) togetherWith
+                                    fadeOut(tween(110))
+                            },
+                            label = "onboardStep",
+                        ) { step ->
+                            Text(
+                                text = "$step / ${Slides.size}",
+                                color = FlowCream,
+                                fontFamily = FlowMono,
+                                letterSpacing = 1.4.sp,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+
+                    LiquidGlassPill(
+                        onClick = { showLangBar = !showLangBar },
+                        active = showLangBar,
+                        height = 38.dp,
+                        cornerRadius = 19.dp,
+                        group = topGroup,
+                        mergeRadius = 10.dp,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     ) {
                         Text(
-                            text = label,
-                            color = if (selected) Color.Black else FlowTextDim,
+                            text = if (activeLang == AppLanguage.SYSTEM) {
+                                stringResource(R.string.lang_system)
+                            } else {
+                                activeLang.nativeName
+                            },
+                            color = FlowCream,
                             style = MaterialTheme.typography.labelSmall,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+
+                    LiquidGlassPill(
+                        onClick = onDone,
+                        height = 38.dp,
+                        cornerRadius = 19.dp,
+                        group = topGroup,
+                        mergeRadius = 10.dp,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.onboard_skip),
+                            color = FlowText,
+                            style = MaterialTheme.typography.labelMedium,
+                            letterSpacing = 1.2.sp,
                             fontSize = 10.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = showLangBar,
+                    enter = fadeIn(tween(LiquidMotion.FastFadeDurationMs)) +
+                        slideInVertically(animationSpec = LiquidMotion.NavigationSpring) { -it / 2 } +
+                        expandVertically(animationSpec = LiquidMotion.expandSpec()),
+                    exit = fadeOut(tween(140)) +
+                        slideOutVertically(animationSpec = LiquidMotion.NavigationSpring) { -it / 2 } +
+                        shrinkVertically(animationSpec = LiquidMotion.collapseSpec()),
+                ) {
+                    LiquidGlassBar(
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 48.dp,
+                        cornerRadius = 24.dp,
+                        tint = FlowLiquidGlassDefaults.DockTint,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    ) {
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            items(AppLanguage.entries, key = { it.name }) { lang ->
+                                val selected = lang == activeLang
+                                val label = if (lang == AppLanguage.SYSTEM) {
+                                    stringResource(R.string.lang_system)
+                                } else {
+                                    lang.nativeName
+                                }
+                                OnboardingLangChip(
+                                    label = label,
+                                    selected = selected,
+                                ) {
+                                    activeLang = lang
+                                    showLangBar = false
+                                    onSelectLanguage(lang)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---- Floating Liquid Glass bottom dock: animated page dots + tactile primary CTA
+            val bottomGroup = rememberLiquidGlassGroup(mergeRadius = 16.dp)
+            val isLast = pager.currentPage == Slides.lastIndex
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                LiquidGlassSurface(
+                    modifier = Modifier.height(28.dp),
+                    cornerRadius = 14.dp,
+                    tint = FlowLiquidGlassDefaults.DockTint,
+                    group = bottomGroup,
+                    appearance = FlowLiquidGlassDefaults.Appearance.sizedFor(32.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        repeat(Slides.size) { i ->
+                            val active = pager.currentPage == i
+                            val dotWidth by animateDpAsState(
+                                targetValue = if (active) 24.dp else 7.dp,
+                                animationSpec = LiquidMotion.IndicatorDpSpring,
+                                label = "onboardDotWidth",
+                            )
+                            val dotColor by animateColorAsState(
+                                targetValue = if (active) FlowCream else FlowCream.copy(alpha = 0.30f),
+                                animationSpec = LiquidMotion.expandSpec(),
+                                label = "onboardDotColor",
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(width = dotWidth, height = 7.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor),
+                            )
+                        }
+                    }
+                }
+
+                LiquidGlassPill(
+                    onClick = {
+                        if (isLast) {
+                            onDone()
+                        } else {
+                            scope.launch {
+                                pager.animateScrollToPage(
+                                    page = pager.currentPage + 1,
+                                    animationSpec = LiquidMotion.expandSpec(),
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    active = true,
+                    height = 56.dp,
+                    cornerRadius = 28.dp,
+                    tint = FlowLiquidGlassDefaults.PrimaryActionTint,
+                    group = bottomGroup,
+                    mergeRadius = 12.dp,
+                    pressScale = 1.05f,
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 15.dp),
+                ) {
+                    AnimatedContent(
+                        targetState = isLast,
+                        transitionSpec = {
+                            fadeIn(tween(LiquidMotion.FastFadeDurationMs)) togetherWith
+                                fadeOut(tween(120))
+                        },
+                        label = "onboardCtaText",
+                    ) { last ->
+                        Text(
+                            text = stringResource(if (last) R.string.onboard_start else R.string.onboard_next),
+                            color = FlowCream,
+                            style = MaterialTheme.typography.labelLarge,
+                            letterSpacing = 1.6.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
             }
         }
+    }
+}
 
-        HorizontalPager(
-            state = pager,
-            modifier = Modifier.weight(1f),
-        ) { page ->
-            val slide = Slides[page]
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 36.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                // studio emblem with outer ring and slide glyph
-                Box(
-                    modifier = Modifier
-                        .size(216.dp)
-                        .clip(CircleShape)
-                        .background(FlowSurface)
-                        .border(1.dp, FlowLine, CircleShape)
-                        .padding(12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                            .background(Brush.linearGradient(slide.accent))
-                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        SlideGlyph(page)
-                    }
-                }
-
-                Spacer(Modifier.height(44.dp))
-
-                Text(
-                    text = stringResource(slide.titleRes),
-                    color = FlowCream,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 34.sp,
-                )
-
-                Spacer(Modifier.height(16.dp))
-
-                Text(
-                    text = stringResource(slide.bodyRes),
-                    color = FlowTextDim,
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 24.sp,
-                )
-            }
+/**
+ * Page-interpolated darkroom tonal stage behind onboarding slides so floating
+ * Liquid Glass pills, dots, and CTA visibly refract warm/cool editorial light.
+ */
+@Composable
+private fun OnboardingAmbientStage(pager: PagerState) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val current = pager.currentPage.coerceIn(0, Slides.lastIndex)
+        val offset = pager.currentPageOffsetFraction
+        val neighbor = when {
+            offset > 0f -> (current + 1).coerceAtMost(Slides.lastIndex)
+            offset < 0f -> (current - 1).coerceAtLeast(0)
+            else -> current
         }
+        val blend = abs(offset).coerceIn(0f, 1f)
+        val primaryGlow = lerp(Slides[current].auraPrimary, Slides[neighbor].auraPrimary, blend)
+        val secondaryGlow = lerp(Slides[current].auraSecondary, Slides[neighbor].auraSecondary, blend)
 
-        // dots
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 20.dp),
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            repeat(Slides.size) { i ->
-                val active = pager.currentPage == i
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 5.dp)
-                        .size(width = if (active) 26.dp else 8.dp, height = 8.dp)
-                        .clip(CircleShape)
-                        .background(if (active) FlowCream else FlowElevated),
-                )
+        val w = size.width
+        val h = size.height
+        val maxDim = maxOf(w, h).coerceAtLeast(1f)
+        val driftX = -offset * w * 0.14f
+
+        // Upper-center studio bloom behind emblem & top glass pills
+        drawRect(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to primaryGlow.copy(alpha = 0.28f),
+                    0.45f to primaryGlow.copy(alpha = 0.11f),
+                    1.0f to Color.Transparent,
+                ),
+                center = Offset(w * 0.50f + driftX, h * 0.34f),
+                radius = maxDim * 0.56f,
+            ),
+        )
+
+        // Lower-edge luminous horizon behind the floating CTA dock so glass visibly bends light
+        drawRect(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to secondaryGlow.copy(alpha = 0.36f),
+                    0.50f to primaryGlow.copy(alpha = 0.14f),
+                    1.0f to Color.Transparent,
+                ),
+                center = Offset(w * 0.52f - driftX * 0.6f, h * 0.90f),
+                radius = maxDim * 0.54f,
+            ),
+        )
+
+        // Subtle crisp studio light band near the top bar for specular edge prism
+        drawRect(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to Color.White.copy(alpha = 0.08f),
+                    0.55f to primaryGlow.copy(alpha = 0.06f),
+                    1.0f to Color.Transparent,
+                ),
+                center = Offset(w * 0.78f + driftX * 0.5f, h * 0.08f),
+                radius = maxDim * 0.38f,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun OnboardingLangChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val press = rememberLiquidPressState(interactionSource, maxScale = 1.07f)
+    Box(
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = press.scale
+                scaleY = press.scale
             }
-        }
-
-        // primary button
-        val isLast = pager.currentPage == Slides.lastIndex
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 36.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(FlowCream)
-                .clickable {
-                    if (isLast) {
-                        onDone()
-                    } else {
-                        scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
-                    }
-                }
-                .padding(vertical = 17.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stringResource(if (isLast) R.string.onboard_start else R.string.onboard_next),
-                color = FlowBlack,
-                style = MaterialTheme.typography.labelLarge,
-                letterSpacing = 1.5.sp,
-                fontWeight = FontWeight.SemiBold,
+            .glassControl(
+                shape = RoundedCornerShape(999.dp),
+                tint = if (selected) GlassTint.ACTIVE else GlassTint.CONTROL,
             )
-        }
-
-        Spacer(Modifier.height(28.dp))
+            .then(
+                if (selected) {
+                    Modifier.border(
+                        1.dp,
+                        FlowCream.copy(alpha = 0.68f),
+                        RoundedCornerShape(999.dp),
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+    ) {
+        Text(
+            text = label,
+            color = if (selected) FlowCream else FlowTextDim,
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        )
     }
 }
 
@@ -309,7 +575,7 @@ private fun SlideGlyph(page: Int) {
         val w = size.width
         val h = size.height
         val stroke = Stroke(width = w * 0.045f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val ink = Color.White.copy(alpha = 0.90f)
+        val ink = Color.White.copy(alpha = 0.92f)
         when (page) {
             0 -> {
                 // Isometric cube outline

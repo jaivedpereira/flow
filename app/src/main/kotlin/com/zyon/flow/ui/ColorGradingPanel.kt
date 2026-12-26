@@ -4,7 +4,11 @@
 
 package com.zyon.flow.ui
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -49,10 +54,12 @@ import com.zyon.flow.R
 import com.zyon.flow.edit.ColorGrading
 import com.zyon.flow.edit.ColorWheel
 import com.zyon.flow.ui.theme.FlowCream
-import com.zyon.flow.ui.theme.FlowElevated
 import com.zyon.flow.ui.theme.FlowLine
 import com.zyon.flow.ui.theme.FlowText
 import com.zyon.flow.ui.theme.FlowTextDim
+import com.zyon.flow.ui.theme.GlassTint
+import com.zyon.flow.ui.theme.LiquidMotion
+import com.zyon.flow.ui.theme.glass
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -101,9 +108,7 @@ fun ColorWheelsPanel(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(FlowElevated.copy(alpha = 0.72f))
-            .border(1.dp, FlowLine, RoundedCornerShape(14.dp))
+            .glass(shape = RoundedCornerShape(16.dp), tint = GlassTint.CONTROL, rimAlpha = 0.24f)
             .padding(12.dp),
     ) {
         // Zone tabs + Reset
@@ -131,7 +136,11 @@ fun ColorWheelsPanel(
                 onClick = { zone = 2 },
             )
             Spacer(Modifier.weight(1f))
-            if (!grading.isIdentity || kotlin.math.abs(grading.balance) >= 0.004f) {
+            AnimatedVisibility(
+                visible = !grading.isIdentity || kotlin.math.abs(grading.balance) >= 0.004f,
+                enter = fadeIn(tween(LiquidMotion.FastFadeDurationMs)),
+                exit = fadeOut(tween(130)),
+            ) {
                 Text(
                     text = stringResource(R.string.adjust_reset),
                     color = FlowTextDim,
@@ -223,13 +232,18 @@ private fun ZoneTab(
     dotColor: Color?,
     onClick: () -> Unit,
 ) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) FlowCream else Color.Transparent,
+        animationSpec = LiquidMotion.expandSpec(),
+        label = "gradingZoneBg",
+    )
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) FlowCream else Color.Transparent)
-            .border(1.dp, if (selected) FlowCream else FlowLine, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .border(1.dp, if (selected) FlowCream else FlowLine.copy(alpha = 0.7f), RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = 9.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -273,7 +287,9 @@ private fun InteractiveWheel(
         return ColorWheel(hue = deg, sat = sat)
     }
 
-    Canvas(
+    val latestWheel by rememberUpdatedState(wheel)
+
+    Box(
         modifier = modifier
             .clip(CircleShape)
             .pointerInput(Unit) {
@@ -287,72 +303,84 @@ private fun InteractiveWheel(
                     change.consume()
                     latestOnChange(pointToWheel(change.position, size.width, size.height))
                 }
+            }
+            .drawWithCache {
+                val radius = (size.minDimension / 2f - 4.dp.toPx()).coerceAtLeast(1f)
+                val center = Offset(size.width / 2f, size.height / 2f)
+                // Cached once per size change: zero Brush/Stroke allocations while dragging.
+                val sweepBrush = Brush.sweepGradient(WHEEL_SPECTRUM, center = center)
+                val darkWashBrush = Brush.radialGradient(
+                    colors = listOf(Color(0xE6141416), Color(0x66141416), Color.Transparent),
+                    center = center,
+                    radius = radius,
+                )
+                val ringStroke = Stroke(width = 3.dp.toPx())
+                val handleLineWidth = 1.5.dp.toPx()
+                val handleRadius = 6.dp.toPx()
+                val handleStroke = Stroke(width = 1.5.dp.toPx())
+                val crosshairColor = FlowLine.copy(alpha = 0.7f)
+
+                onDrawBehind {
+                    val cur = latestWheel
+                    // Subtle dark studio interior with gentle spectral wash
+                    drawCircle(
+                        brush = sweepBrush,
+                        radius = radius,
+                        center = center,
+                        alpha = 0.24f,
+                    )
+                    drawCircle(
+                        brush = darkWashBrush,
+                        radius = radius,
+                        center = center,
+                    )
+                    // Outer hue ring
+                    drawCircle(
+                        brush = sweepBrush,
+                        radius = radius,
+                        center = center,
+                        style = ringStroke,
+                    )
+                    // Center crosshairs
+                    drawLine(
+                        color = crosshairColor,
+                        start = Offset(center.x - radius * 0.72f, center.y),
+                        end = Offset(center.x + radius * 0.72f, center.y),
+                        strokeWidth = 1f,
+                    )
+                    drawLine(
+                        color = crosshairColor,
+                        start = Offset(center.x, center.y - radius * 0.72f),
+                        end = Offset(center.x, center.y + radius * 0.72f),
+                        strokeWidth = 1f,
+                    )
+
+                    val rad = Math.toRadians(cur.hue.toDouble())
+                    val dist = cur.sat.coerceIn(0f, 1f) * radius
+                    val handle = Offset(
+                        center.x + (cos(rad) * dist).toFloat(),
+                        center.y + (sin(rad) * dist).toFloat(),
+                    )
+                    val dotTint = wheelPreviewColor(cur) ?: FlowCream
+
+                    if (!cur.isNeutral) {
+                        drawLine(
+                            color = dotTint.copy(alpha = 0.7f),
+                            start = center,
+                            end = handle,
+                            strokeWidth = handleLineWidth,
+                        )
+                    }
+                    drawCircle(color = dotTint, radius = handleRadius, center = handle)
+                    drawCircle(
+                        color = Color.White,
+                        radius = handleRadius,
+                        center = handle,
+                        style = handleStroke,
+                    )
+                }
             },
-    ) {
-        val radius = (size.minDimension / 2f - 4.dp.toPx()).coerceAtLeast(1f)
-        val center = Offset(size.width / 2f, size.height / 2f)
-
-        // Subtle dark studio interior with gentle spectral wash
-        drawCircle(
-            brush = Brush.sweepGradient(WHEEL_SPECTRUM, center = center),
-            radius = radius,
-            center = center,
-            alpha = 0.24f,
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0xE6141416), Color(0x66141416), Color.Transparent),
-                center = center,
-                radius = radius,
-            ),
-            radius = radius,
-            center = center,
-        )
-        // Outer hue ring
-        drawCircle(
-            brush = Brush.sweepGradient(WHEEL_SPECTRUM, center = center),
-            radius = radius,
-            center = center,
-            style = Stroke(width = 3.dp.toPx()),
-        )
-        // Center crosshairs
-        drawLine(
-            color = FlowLine.copy(alpha = 0.7f),
-            start = Offset(center.x - radius * 0.72f, center.y),
-            end = Offset(center.x + radius * 0.72f, center.y),
-            strokeWidth = 1f,
-        )
-        drawLine(
-            color = FlowLine.copy(alpha = 0.7f),
-            start = Offset(center.x, center.y - radius * 0.72f),
-            end = Offset(center.x, center.y + radius * 0.72f),
-            strokeWidth = 1f,
-        )
-
-        val rad = Math.toRadians(wheel.hue.toDouble())
-        val dist = wheel.sat.coerceIn(0f, 1f) * radius
-        val handle = Offset(
-            center.x + (cos(rad) * dist).toFloat(),
-            center.y + (sin(rad) * dist).toFloat(),
-        )
-        val dotTint = wheelPreviewColor(wheel) ?: FlowCream
-
-        if (!wheel.isNeutral) {
-            drawLine(
-                color = dotTint.copy(alpha = 0.7f),
-                start = center,
-                end = handle,
-                strokeWidth = 1.5.dp.toPx(),
-            )
-        }
-        drawCircle(color = dotTint, radius = 6.dp.toPx(), center = handle)
-        drawCircle(
-            color = Color.White,
-            radius = 6.dp.toPx(),
-            center = handle,
-            style = Stroke(width = 1.5.dp.toPx()),
-        )
-    }
+    )
 }
 
 private fun wheelPreviewColor(wheel: ColorWheel): Color? {

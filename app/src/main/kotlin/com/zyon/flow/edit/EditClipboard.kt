@@ -35,7 +35,7 @@ object EditClipboard {
         val clip = held ?: return target
         val keepContent = target.layers.filter { !it.content.isAdjustment }
         val copiedAdj = clip.layers.mapIndexed { idx, l ->
-            l.copy(id = System.nanoTime() + idx + 1L)
+            l.copy(id = System.nanoTime() + idx + 1L, maskId = null)
         }
         return target.copy(
             lutKey = clip.lutKey,

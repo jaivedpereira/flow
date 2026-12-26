@@ -1,0 +1,5 @@
+v1.9 — Liquid Glass, netteté et outils pro :
+• Interface Liquid Glass et aperçus nets (recadrage haute résolution, cache disque).
+• Masques par calque, Versions (A/B/C), loupe de pinceau et grille de LUTs.
+• Cadres EXIF/35mm, Waveform/Vectorscope, grain argentique et GPU AGSL (Android 13+).
+• Recettes hors ligne (.flowrecipe, FLOW1:, QR), profils d'export, suppression EXIF, Dernière photo et Lot amélioré.

@@ -34,6 +34,14 @@ data class Adjustments(
     val fade: Float = 0f,         // 0..1
     val vignette: Float = 0f,     // 0..1
     val grain: Float = 0f,        // 0..1
+    /** Multi-pixel grain cluster scale (0 = fine 1px, 1 = chunky 3px). */
+    val grainSize: Float = 0.5f,      // 0..1
+    /** Smooth Gaussian-like (0) vs clumped high-variance film grain (1). */
+    val grainRoughness: Float = 0.5f, // 0..1
+    /** Monochrome silver-halide (0) vs per-channel RGB chroma noise (1). */
+    val grainColor: Float = 0f,       // 0..1
+    /** Uniform grain (0) vs shadow/midtone-weighted with cleaner highlights (1). */
+    val grainShadows: Float = 0.5f,   // 0..1
     val sharpen: Float = 0f,
     /** Medium-radius detail: Lightroom's Texture. */
     val texture: Float = 0f,      // 0..1

@@ -1,0 +1,5 @@
+v1.9 — Liquid Glass, nitidez e ferramentas pro:
+• Visual Liquid Glass e previews nítidas na galeria/editor (crop full-res, canvas 1600-2048px, cache em disco).
+• Máscaras por camada, Versões (A/B/C), Lupa de pintura/manchas e grade de LUTs.
+• Molduras EXIF/Filme 35mm, Waveform/Vectorscope, grão analógico e GPU AGSL (Android 13+).
+• Receitas offline (.flowrecipe, FLOW1:, QR), Perfis de Exportação, remover EXIF, Editar última e Lote evoluído.

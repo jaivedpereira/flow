@@ -14,10 +14,46 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import kotlin.math.max
 
-enum class TextStyle(val label: String, val family: Typeface) {
-    SERIF("Serif", Typeface.SERIF),
-    SANS("Sans", Typeface.SANS_SERIF),
-    MONO("Mono", Typeface.MONOSPACE),
+enum class FrameStyle(val id: String, val label: String) {
+    NONE("none", "None"),
+    CLEAN("clean", "Clean"),
+    EXIF_LIGHT("exif_light", "EXIF Light"),
+    EXIF_DARK("exif_dark", "EXIF Dark"),
+    FILM_STRIP("film_strip", "Film"),
+    ;
+
+    companion object {
+        fun fromId(id: String?): FrameStyle {
+            if (id.isNullOrBlank()) return CLEAN
+            return entries.firstOrNull { it.id.equals(id, ignoreCase = true) }
+                ?: entries.firstOrNull { it.name.equals(id, ignoreCase = true) }
+                ?: CLEAN
+        }
+    }
+}
+
+data class ExifInfo(
+    val camera: String = "",
+    val lens: String = "",
+    val settings: String = "",
+    val date: String = "",
+) {
+    val isEmpty: Boolean
+        get() = camera.isBlank() && lens.isBlank() && settings.isBlank() && date.isBlank()
+}
+
+enum class TextStyle(val label: String) {
+    SERIF("Serif"),
+    SANS("Sans"),
+    MONO("Mono"),
+    ;
+
+    val family: Typeface?
+        get() = when (this) {
+            SERIF -> Typeface.SERIF
+            SANS -> Typeface.SANS_SERIF
+            MONO -> Typeface.MONOSPACE
+        }
 }
 
 data class TextLayer(

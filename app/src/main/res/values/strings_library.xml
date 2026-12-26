@@ -90,4 +90,10 @@
     <string name="lib_about_language_hint">Choose the app language without changing your phone settings.</string>
     <string name="lang_system">System</string>
 
+    <!-- v1.9 editorial studio home -->
+    <string name="home_import_cube">Import .CUBE</string>
+    <string name="home_batch_edit">Batch edit</string>
+    <string name="home_saved_recipes">Saved recipes</string>
+    <string name="home_recipe_apply">Apply</string>
+
 </resources>

@@ -9,6 +9,7 @@ package com.zyon.flow.edit
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.abs
 
 data class Recipe(
     val id: Long = System.currentTimeMillis(),
@@ -26,6 +27,10 @@ data class Recipe(
     val fade: Float = 0f,
     val vignette: Float = 0f,
     val grain: Float = 0f,
+    val grainSize: Float = 0.5f,
+    val grainRoughness: Float = 0.5f,
+    val grainColor: Float = 0f,
+    val grainShadows: Float = 0.5f,
     val sharpen: Float = 0f,
     val texture: Float = 0f,
     val clarity: Float = 0f,
@@ -47,6 +52,8 @@ data class Recipe(
     val borderWidth: Float = 0f,
     val borderColor: Int = 0xFFFFFFFF.toInt(),
     val borderRounded: Float = 0f,
+    val frameStyle: String = FrameStyle.CLEAN.id,
+    val showLutName: Boolean = false,
     /** Serialised adjustment layers (stacked cubes, colour grades, effects). */
     val layersJson: String = "[]",
 ) {
@@ -82,6 +89,10 @@ data class Recipe(
                 fade = fade,
                 vignette = vignette,
                 grain = grain,
+                grainSize = grainSize,
+                grainRoughness = grainRoughness,
+                grainColor = grainColor,
+                grainShadows = grainShadows,
                 sharpen = sharpen,
                 texture = texture,
                 clarity = clarity,
@@ -101,7 +112,13 @@ data class Recipe(
             colorGrading = ColorGrading.decode(colorGradingJson),
             curves = CurveCodec.decodeCurves(curvesJson),
             hsl = CurveCodec.decodeHsl(hslJson),
-            border = Border(width = borderWidth, color = borderColor, rounded = borderRounded),
+            border = Border(
+                width = borderWidth,
+                color = borderColor,
+                rounded = borderRounded,
+                frameStyle = FrameStyle.fromId(frameStyle),
+                showLutName = showLutName,
+            ),
             layers = recipeAdjLayers + contentLayers,
             selectedLayerId = null,
         )
@@ -140,7 +157,125 @@ data class Recipe(
         return parts.take(3).joinToString(" · ")
     }
 
+    /**
+     * Serialise this recipe to a [JSONObject].
+     * When [compact] is true, fields equal to their default value are omitted so
+     * compact share codes and QR payloads stay as small as possible.
+     */
+    fun toJson(compact: Boolean = false): JSONObject = JSONObject().apply {
+        if (!compact) put("id", id)
+        put("name", name)
+
+        fun putFloat(key: String, value: Float, default: Float = 0f) {
+            if (!compact || abs(value - default) > 1e-4f) put(key, value.toDouble())
+        }
+
+        if (!compact || presetId != "original") put("presetId", presetId)
+        if (!compact) {
+            put("lutKey", lutKey ?: JSONObject.NULL)
+        } else if (!lutKey.isNullOrBlank()) {
+            put("lutKey", lutKey)
+        }
+        putFloat("lutIntensity", lutIntensity, 1f)
+        if (!compact || effectId != "none") put("effectId", effectId)
+        putFloat("effectIntensity", effectIntensity, 1f)
+        putFloat("effectParam", effectParam, 0.5f)
+
+        putFloat("exposure", exposure)
+        putFloat("contrast", contrast)
+        putFloat("saturation", saturation)
+        putFloat("warmth", warmth)
+        putFloat("fade", fade)
+        putFloat("vignette", vignette)
+        putFloat("grain", grain)
+        putFloat("grainSize", grainSize, 0.5f)
+        putFloat("grainRoughness", grainRoughness, 0.5f)
+        putFloat("grainColor", grainColor, 0f)
+        putFloat("grainShadows", grainShadows, 0.5f)
+        putFloat("sharpen", sharpen)
+        putFloat("texture", texture)
+        putFloat("clarity", clarity)
+        putFloat("highlights", highlights)
+        putFloat("shadows", shadows)
+        putFloat("whites", whites)
+        putFloat("blacks", blacks)
+        putFloat("dehaze", dehaze)
+        putFloat("denoiseColour", denoiseColour)
+        putFloat("denoiseLuma", denoiseLuma)
+        putFloat("sharpenMask", sharpenMask)
+        putFloat("vibrance", vibrance)
+        putFloat("hueShift", hueShift)
+        putFloat("splitShadow", splitShadow)
+        putFloat("splitHighlight", splitHighlight)
+
+        if (!compact || (colorGradingJson.isNotBlank() && !ColorGrading.decode(colorGradingJson).isIdentity)) {
+            put("colorGrading", colorGradingJson)
+        }
+        if (!compact || (curvesJson.isNotBlank() && !CurveCodec.decodeCurves(curvesJson).isIdentity)) {
+            put("curves", curvesJson)
+        }
+        if (!compact || (hslJson.isNotBlank() && hslJson != "{}" && !CurveCodec.decodeHsl(hslJson).isIdentity)) {
+            put("hsl", hslJson)
+        }
+        putFloat("borderWidth", borderWidth)
+        if (!compact || borderColor != 0xFFFFFFFF.toInt()) put("borderColor", borderColor)
+        putFloat("borderRounded", borderRounded)
+        if (!compact || frameStyle != FrameStyle.CLEAN.id) put("frameStyle", frameStyle)
+        if (!compact || showLutName) put("showLutName", showLutName)
+        if (!compact || (layersJson.isNotBlank() && layersJson != "[]")) put("layersJson", layersJson)
+    }
+
     companion object {
+        fun fromJson(
+            o: JSONObject,
+            fallbackId: Long = System.currentTimeMillis(),
+            fallbackName: String = "Look",
+        ): Recipe = Recipe(
+            id = o.optLong("id", fallbackId).let { if (it == 0L) fallbackId else it },
+            name = o.optString("name", fallbackName).ifBlank { fallbackName },
+            presetId = o.optString("presetId", "original"),
+            lutKey = if (o.isNull("lutKey")) null else o.optString("lutKey", "").ifBlank { null },
+            lutIntensity = o.optDouble("lutIntensity", 1.0).toFloat(),
+            effectId = o.optString("effectId", "none"),
+            effectIntensity = o.optDouble("effectIntensity", 1.0).toFloat(),
+            effectParam = o.optDouble("effectParam", 0.5).toFloat(),
+            exposure = o.optDouble("exposure", 0.0).toFloat(),
+            contrast = o.optDouble("contrast", 0.0).toFloat(),
+            saturation = o.optDouble("saturation", 0.0).toFloat(),
+            warmth = o.optDouble("warmth", 0.0).toFloat(),
+            fade = o.optDouble("fade", 0.0).toFloat(),
+            vignette = o.optDouble("vignette", 0.0).toFloat(),
+            grain = o.optDouble("grain", 0.0).toFloat(),
+            grainSize = o.optDouble("grainSize", 0.5).toFloat(),
+            grainRoughness = o.optDouble("grainRoughness", 0.5).toFloat(),
+            grainColor = o.optDouble("grainColor", 0.0).toFloat(),
+            grainShadows = o.optDouble("grainShadows", 0.5).toFloat(),
+            sharpen = o.optDouble("sharpen", 0.0).toFloat(),
+            texture = o.optDouble("texture", 0.0).toFloat(),
+            clarity = o.optDouble("clarity", 0.0).toFloat(),
+            highlights = o.optDouble("highlights", 0.0).toFloat(),
+            shadows = o.optDouble("shadows", 0.0).toFloat(),
+            whites = o.optDouble("whites", 0.0).toFloat(),
+            blacks = o.optDouble("blacks", 0.0).toFloat(),
+            dehaze = o.optDouble("dehaze", 0.0).toFloat(),
+            denoiseColour = o.optDouble("denoiseColour", 0.0).toFloat(),
+            denoiseLuma = o.optDouble("denoiseLuma", 0.0).toFloat(),
+            sharpenMask = o.optDouble("sharpenMask", 0.0).toFloat(),
+            vibrance = o.optDouble("vibrance", 0.0).toFloat(),
+            hueShift = o.optDouble("hueShift", 0.0).toFloat(),
+            splitShadow = o.optDouble("splitShadow", 0.0).toFloat(),
+            splitHighlight = o.optDouble("splitHighlight", 0.0).toFloat(),
+            colorGradingJson = o.optString("colorGrading", ""),
+            curvesJson = o.optString("curves", ""),
+            hslJson = o.optString("hsl", ""),
+            borderWidth = o.optDouble("borderWidth", 0.0).toFloat(),
+            borderColor = o.optInt("borderColor", 0xFFFFFFFF.toInt()),
+            borderRounded = o.optDouble("borderRounded", 0.0).toFloat(),
+            frameStyle = FrameStyle.fromId(o.optString("frameStyle", FrameStyle.CLEAN.id)).id,
+            showLutName = o.optBoolean("showLutName", false),
+            layersJson = o.optString("layersJson", "[]"),
+        )
+
         fun from(name: String, state: EditState, id: Long = System.currentTimeMillis()): Recipe {
             val adjLayers = state.layers.filter { it.content.isAdjustment && it.isRenderable }
             return Recipe(
@@ -159,6 +294,10 @@ data class Recipe(
                 fade = state.adjustments.fade,
                 vignette = state.adjustments.vignette,
                 grain = state.adjustments.grain,
+                grainSize = state.adjustments.grainSize,
+                grainRoughness = state.adjustments.grainRoughness,
+                grainColor = state.adjustments.grainColor,
+                grainShadows = state.adjustments.grainShadows,
                 sharpen = state.adjustments.sharpen,
                 texture = state.adjustments.texture,
                 clarity = state.adjustments.clarity,
@@ -180,6 +319,8 @@ data class Recipe(
                 borderWidth = state.border.width,
                 borderColor = state.border.color,
                 borderRounded = state.border.rounded,
+                frameStyle = state.border.frameStyle.id,
+                showLutName = state.border.showLutName,
                 layersJson = LayerCodec.encode(adjLayers),
             )
         }
@@ -223,94 +364,14 @@ object RecipeStore {
                     id = (i + 1L) * 1000L + o.optString("name", "").hashCode().toLong()
                     while (!seenIds.add(id)) id++
                 }
-                Recipe(
-                    id = id,
-                    name = o.optString("name", "Look ${i + 1}"),
-                    presetId = o.optString("presetId", "original"),
-                    lutKey = if (o.isNull("lutKey")) null else o.optString("lutKey", "").ifBlank { null },
-                    lutIntensity = o.optDouble("lutIntensity", 1.0).toFloat(),
-                    effectId = o.optString("effectId", "none"),
-                    effectIntensity = o.optDouble("effectIntensity", 1.0).toFloat(),
-                    effectParam = o.optDouble("effectParam", 0.5).toFloat(),
-                    exposure = o.optDouble("exposure", 0.0).toFloat(),
-                    contrast = o.optDouble("contrast", 0.0).toFloat(),
-                    saturation = o.optDouble("saturation", 0.0).toFloat(),
-                    warmth = o.optDouble("warmth", 0.0).toFloat(),
-                    fade = o.optDouble("fade", 0.0).toFloat(),
-                    vignette = o.optDouble("vignette", 0.0).toFloat(),
-                    grain = o.optDouble("grain", 0.0).toFloat(),
-                    sharpen = o.optDouble("sharpen", 0.0).toFloat(),
-                    texture = o.optDouble("texture", 0.0).toFloat(),
-                    clarity = o.optDouble("clarity", 0.0).toFloat(),
-                    highlights = o.optDouble("highlights", 0.0).toFloat(),
-                    shadows = o.optDouble("shadows", 0.0).toFloat(),
-                    whites = o.optDouble("whites", 0.0).toFloat(),
-                    blacks = o.optDouble("blacks", 0.0).toFloat(),
-                    dehaze = o.optDouble("dehaze", 0.0).toFloat(),
-                    denoiseColour = o.optDouble("denoiseColour", 0.0).toFloat(),
-                    denoiseLuma = o.optDouble("denoiseLuma", 0.0).toFloat(),
-                    sharpenMask = o.optDouble("sharpenMask", 0.0).toFloat(),
-                    vibrance = o.optDouble("vibrance", 0.0).toFloat(),
-                    hueShift = o.optDouble("hueShift", 0.0).toFloat(),
-                    splitShadow = o.optDouble("splitShadow", 0.0).toFloat(),
-                    splitHighlight = o.optDouble("splitHighlight", 0.0).toFloat(),
-                    colorGradingJson = o.optString("colorGrading", ""),
-                    curvesJson = o.optString("curves", ""),
-                    hslJson = o.optString("hsl", ""),
-                    borderWidth = o.optDouble("borderWidth", 0.0).toFloat(),
-                    borderColor = o.optInt("borderColor", 0xFFFFFFFF.toInt()),
-                    borderRounded = o.optDouble("borderRounded", 0.0).toFloat(),
-                    layersJson = o.optString("layersJson", "[]"),
-                )
+                Recipe.fromJson(o, fallbackId = id, fallbackName = "Look ${i + 1}").copy(id = id)
             }
         }.getOrDefault(emptyList())
     }
 
     fun save(context: Context, recipes: List<Recipe>) {
         val arr = JSONArray()
-        recipes.forEach { r ->
-            arr.put(
-                JSONObject().apply {
-                    put("id", r.id)
-                    put("name", r.name)
-                    put("presetId", r.presetId)
-                    put("lutKey", r.lutKey ?: JSONObject.NULL)
-                    put("lutIntensity", r.lutIntensity.toDouble())
-                    put("effectId", r.effectId)
-                    put("effectIntensity", r.effectIntensity.toDouble())
-                    put("effectParam", r.effectParam.toDouble())
-                    put("exposure", r.exposure.toDouble())
-                    put("contrast", r.contrast.toDouble())
-                    put("saturation", r.saturation.toDouble())
-                    put("warmth", r.warmth.toDouble())
-                    put("fade", r.fade.toDouble())
-                    put("vignette", r.vignette.toDouble())
-                    put("grain", r.grain.toDouble())
-                    put("sharpen", r.sharpen.toDouble())
-                    put("texture", r.texture.toDouble())
-                    put("clarity", r.clarity.toDouble())
-                    put("highlights", r.highlights.toDouble())
-                    put("shadows", r.shadows.toDouble())
-                    put("whites", r.whites.toDouble())
-                    put("blacks", r.blacks.toDouble())
-                    put("dehaze", r.dehaze.toDouble())
-                    put("denoiseColour", r.denoiseColour.toDouble())
-                    put("denoiseLuma", r.denoiseLuma.toDouble())
-                    put("sharpenMask", r.sharpenMask.toDouble())
-                    put("vibrance", r.vibrance.toDouble())
-                    put("hueShift", r.hueShift.toDouble())
-                    put("splitShadow", r.splitShadow.toDouble())
-                    put("splitHighlight", r.splitHighlight.toDouble())
-                    put("colorGrading", r.colorGradingJson)
-                    put("curves", r.curvesJson)
-                    put("hsl", r.hslJson)
-                    put("borderWidth", r.borderWidth.toDouble())
-                    put("borderColor", r.borderColor)
-                    put("borderRounded", r.borderRounded.toDouble())
-                    put("layersJson", r.layersJson)
-                },
-            )
-        }
+        recipes.forEach { r -> arr.put(r.toJson(compact = false)) }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY, arr.toString()).apply()
     }

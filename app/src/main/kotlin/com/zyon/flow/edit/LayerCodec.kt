@@ -40,6 +40,10 @@ object LayerCodec {
                             put("fade", l.adjustments.fade.toDouble())
                             put("vignette", l.adjustments.vignette.toDouble())
                             put("grain", l.adjustments.grain.toDouble())
+                            put("grainSize", l.adjustments.grainSize.toDouble())
+                            put("grainRoughness", l.adjustments.grainRoughness.toDouble())
+                            put("grainColor", l.adjustments.grainColor.toDouble())
+                            put("grainShadows", l.adjustments.grainShadows.toDouble())
                             put("sharpen", l.adjustments.sharpen.toDouble())
                             put("texture", l.adjustments.texture.toDouble())
                             put("clarity", l.adjustments.clarity.toDouble())
@@ -95,6 +99,8 @@ object LayerCodec {
                             },
                         )
                     }
+
+                    put("maskId", l.maskId ?: JSONObject.NULL)
                 },
             )
         }
@@ -123,6 +129,10 @@ object LayerCodec {
                         fade = adj.optDouble("fade", 0.0).toFloat(),
                         vignette = adj.optDouble("vignette", 0.0).toFloat(),
                         grain = adj.optDouble("grain", 0.0).toFloat(),
+                        grainSize = adj.optDouble("grainSize", 0.5).toFloat(),
+                        grainRoughness = adj.optDouble("grainRoughness", 0.5).toFloat(),
+                        grainColor = adj.optDouble("grainColor", 0.0).toFloat(),
+                        grainShadows = adj.optDouble("grainShadows", 0.5).toFloat(),
                         sharpen = adj.optDouble("sharpen", 0.0).toFloat(),
                         texture = adj.optDouble("texture", 0.0).toFloat(),
                         clarity = adj.optDouble("clarity", 0.0).toFloat(),
@@ -193,6 +203,7 @@ object LayerCodec {
                     effectParam = o.optDouble("effectParam", 0.5).toFloat(),
                     text = text,
                     sticker = sticker,
+                    maskId = if (o.isNull("maskId")) null else o.optString("maskId", "").ifBlank { null },
                 )
             }
         }.getOrDefault(emptyList())

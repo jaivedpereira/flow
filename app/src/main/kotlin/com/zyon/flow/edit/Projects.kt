@@ -32,6 +32,10 @@ data class Project(
     val fade: Float,
     val vignette: Float,
     val grain: Float,
+    val grainSize: Float = 0.5f,
+    val grainRoughness: Float = 0.5f,
+    val grainColor: Float = 0f,
+    val grainShadows: Float = 0.5f,
     val sharpen: Float,
     val texture: Float = 0f,
     val clarity: Float,
@@ -57,6 +61,8 @@ data class Project(
     val borderWidth: Float,
     val borderColor: Int,
     val borderRounded: Float,
+    val borderFrameStyle: String = FrameStyle.CLEAN.id,
+    val borderShowLutName: Boolean = false,
     val useMask: Boolean,
     /** User layer stack, encoded as JSON. Empty for projects made before layers. */
     val layersJson: String = "[]",
@@ -83,6 +89,10 @@ data class Project(
             fade = fade,
             vignette = vignette,
             grain = grain,
+            grainSize = grainSize,
+            grainRoughness = grainRoughness,
+            grainColor = grainColor,
+            grainShadows = grainShadows,
             sharpen = sharpen,
             texture = texture,
             clarity = clarity,
@@ -111,7 +121,13 @@ data class Project(
         spots = com.zyon.flow.edit.SpotCodec.decode(spotsJson),
         curves = CurveCodec.decodeCurves(curvesJson),
         hsl = CurveCodec.decodeHsl(hslJson),
-        border = Border(width = borderWidth, color = borderColor, rounded = borderRounded),
+        border = Border(
+            width = borderWidth,
+            color = borderColor,
+            rounded = borderRounded,
+            frameStyle = FrameStyle.fromId(borderFrameStyle),
+            showLutName = borderShowLutName,
+        ),
         useMask = useMask,
         maskTarget = runCatching { MaskTarget.valueOf(maskTarget) }.getOrDefault(MaskTarget.EFFECT),
         layers = LayerCodec.decode(layersJson),
@@ -164,6 +180,10 @@ data class Project(
             fade = state.adjustments.fade,
             vignette = state.adjustments.vignette,
             grain = state.adjustments.grain,
+            grainSize = state.adjustments.grainSize,
+            grainRoughness = state.adjustments.grainRoughness,
+            grainColor = state.adjustments.grainColor,
+            grainShadows = state.adjustments.grainShadows,
             sharpen = state.adjustments.sharpen,
             texture = state.adjustments.texture,
             clarity = state.adjustments.clarity,
@@ -189,6 +209,8 @@ data class Project(
             borderWidth = state.border.width,
             borderColor = state.border.color,
             borderRounded = state.border.rounded,
+            borderFrameStyle = state.border.frameStyle.id,
+            borderShowLutName = state.border.showLutName,
             useMask = state.useMask,
             layersJson = LayerCodec.encode(state.layers),
             favorite = favoriteOfId(id),
@@ -295,6 +317,10 @@ object ProjectStore {
         }.getOrDefault(emptyList()).sortedByDescending { it.updatedAt }
     }
 
+    internal fun fromJson(o: JSONObject): Project = project(o)
+
+    internal fun toJson(p: Project): JSONObject = projectToJson(p)
+
     private fun project(o: JSONObject): Project = Project(
         id = o.getLong("id"),
         photoUri = o.getString("photoUri"),
@@ -311,6 +337,10 @@ object ProjectStore {
         fade = o.optDouble("fade", 0.0).toFloat(),
         vignette = o.optDouble("vignette", 0.0).toFloat(),
         grain = o.optDouble("grain", 0.0).toFloat(),
+        grainSize = o.optDouble("grainSize", 0.5).toFloat(),
+        grainRoughness = o.optDouble("grainRoughness", 0.5).toFloat(),
+        grainColor = o.optDouble("grainColor", 0.0).toFloat(),
+        grainShadows = o.optDouble("grainShadows", 0.5).toFloat(),
         sharpen = o.optDouble("sharpen", 0.0).toFloat(),
         texture = o.optDouble("texture", 0.0).toFloat(),
         clarity = o.optDouble("clarity", 0.0).toFloat(),
@@ -336,6 +366,8 @@ object ProjectStore {
         borderWidth = o.optDouble("borderWidth", 0.0).toFloat(),
         borderColor = o.optInt("borderColor", 0xFFFFFFFF.toInt()),
         borderRounded = o.optDouble("borderRounded", 0.0).toFloat(),
+        borderFrameStyle = o.optString("borderFrameStyle", FrameStyle.CLEAN.id),
+        borderShowLutName = o.optBoolean("borderShowLutName", false),
         useMask = o.optBoolean("useMask", false),
         layersJson = o.optString("layersJson", "[]"),
         favorite = o.optBoolean("favorite", false),
@@ -346,62 +378,66 @@ object ProjectStore {
         maskTarget = o.optString("maskTarget", MaskTarget.EFFECT.name),
     )
 
+    private fun projectToJson(p: Project): JSONObject = JSONObject().apply {
+        put("id", p.id)
+        put("photoUri", p.photoUri)
+        put("lutKey", p.lutKey ?: JSONObject.NULL)
+        put("lutIntensity", p.lutIntensity.toDouble())
+        put("effectId", p.effectId)
+        put("effectIntensity", p.effectIntensity.toDouble())
+        put("effectParam", p.effectParam.toDouble())
+        put("presetId", p.presetId)
+        put("exposure", p.exposure.toDouble())
+        put("contrast", p.contrast.toDouble())
+        put("saturation", p.saturation.toDouble())
+        put("warmth", p.warmth.toDouble())
+        put("fade", p.fade.toDouble())
+        put("vignette", p.vignette.toDouble())
+        put("grain", p.grain.toDouble())
+        put("grainSize", p.grainSize.toDouble())
+        put("grainRoughness", p.grainRoughness.toDouble())
+        put("grainColor", p.grainColor.toDouble())
+        put("grainShadows", p.grainShadows.toDouble())
+        put("sharpen", p.sharpen.toDouble())
+        put("texture", p.texture.toDouble())
+        put("clarity", p.clarity.toDouble())
+        put("highlights", p.highlights.toDouble())
+        put("shadows", p.shadows.toDouble())
+        put("whites", p.whites.toDouble())
+        put("blacks", p.blacks.toDouble())
+        put("dehaze", p.dehaze.toDouble())
+        put("denoiseColour", p.denoiseColour.toDouble())
+        put("denoiseLuma", p.denoiseLuma.toDouble())
+        put("sharpenMask", p.sharpenMask.toDouble())
+        put("perspectiveV", p.perspectiveV.toDouble())
+        put("perspectiveH", p.perspectiveH.toDouble())
+        put("spotsJson", p.spotsJson)
+        put("vibrance", p.vibrance.toDouble())
+        put("hueShift", p.hueShift.toDouble())
+        put("rotation", p.rotation)
+        put("flipH", p.flipH)
+        put("straighten", p.straighten.toDouble())
+        put("aspect", p.aspect?.toDouble() ?: JSONObject.NULL)
+        put("curves", p.curvesJson)
+        put("hsl", p.hslJson)
+        put("borderWidth", p.borderWidth.toDouble())
+        put("borderColor", p.borderColor)
+        put("borderRounded", p.borderRounded.toDouble())
+        put("borderFrameStyle", p.borderFrameStyle)
+        put("borderShowLutName", p.borderShowLutName)
+        put("useMask", p.useMask)
+        put("layersJson", p.layersJson)
+        put("favorite", p.favorite)
+        put("updatedAt", p.updatedAt)
+        put("splitShadow", p.splitShadow.toDouble())
+        put("splitHighlight", p.splitHighlight.toDouble())
+        put("colorGrading", p.colorGradingJson)
+        put("maskTarget", p.maskTarget)
+    }
+
     fun save(context: Context, projects: List<Project>) {
         val arr = JSONArray()
-        projects.forEach { p ->
-            arr.put(
-                JSONObject().apply {
-                    put("id", p.id)
-                    put("photoUri", p.photoUri)
-                    put("lutKey", p.lutKey ?: JSONObject.NULL)
-                    put("lutIntensity", p.lutIntensity.toDouble())
-                    put("effectId", p.effectId)
-                    put("effectIntensity", p.effectIntensity.toDouble())
-                    put("effectParam", p.effectParam.toDouble())
-                    put("presetId", p.presetId)
-                    put("exposure", p.exposure.toDouble())
-                    put("contrast", p.contrast.toDouble())
-                    put("saturation", p.saturation.toDouble())
-                    put("warmth", p.warmth.toDouble())
-                    put("fade", p.fade.toDouble())
-                    put("vignette", p.vignette.toDouble())
-                    put("grain", p.grain.toDouble())
-                    put("sharpen", p.sharpen.toDouble())
-                    put("texture", p.texture.toDouble())
-                    put("clarity", p.clarity.toDouble())
-                    put("highlights", p.highlights.toDouble())
-                    put("shadows", p.shadows.toDouble())
-                    put("whites", p.whites.toDouble())
-                    put("blacks", p.blacks.toDouble())
-                    put("dehaze", p.dehaze.toDouble())
-                    put("denoiseColour", p.denoiseColour.toDouble())
-                    put("denoiseLuma", p.denoiseLuma.toDouble())
-                    put("sharpenMask", p.sharpenMask.toDouble())
-                    put("perspectiveV", p.perspectiveV.toDouble())
-                    put("perspectiveH", p.perspectiveH.toDouble())
-                    put("spotsJson", p.spotsJson)
-                    put("vibrance", p.vibrance.toDouble())
-                    put("hueShift", p.hueShift.toDouble())
-                    put("rotation", p.rotation)
-                    put("flipH", p.flipH)
-                    put("straighten", p.straighten.toDouble())
-                    put("aspect", p.aspect?.toDouble() ?: JSONObject.NULL)
-                    put("curves", p.curvesJson)
-                    put("hsl", p.hslJson)
-                    put("borderWidth", p.borderWidth.toDouble())
-                    put("borderColor", p.borderColor)
-                    put("borderRounded", p.borderRounded.toDouble())
-                    put("useMask", p.useMask)
-                    put("layersJson", p.layersJson)
-                    put("favorite", p.favorite)
-                    put("updatedAt", p.updatedAt)
-                    put("splitShadow", p.splitShadow.toDouble())
-                    put("splitHighlight", p.splitHighlight.toDouble())
-                    put("colorGrading", p.colorGradingJson)
-                    put("maskTarget", p.maskTarget)
-                },
-            )
-        }
+        projects.forEach { p -> arr.put(projectToJson(p)) }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY, arr.toString()).apply()
     }
@@ -433,9 +469,28 @@ object ProjectStore {
         var newId = System.currentTimeMillis()
         while (current.any { it.id == newId }) newId++
         MaskStore.copy(context, project.id, newId)
+        val duplicatedLayersJson = runCatching {
+            val layers = LayerCodec.decode(project.layersJson)
+            if (layers.none { !it.maskId.isNullOrBlank() }) {
+                project.layersJson
+            } else {
+                val remapped = layers.map { layer ->
+                    val oldMaskId = layer.maskId
+                    if (oldMaskId.isNullOrBlank()) {
+                        layer
+                    } else {
+                        val freshMaskId = "${newId}_${layer.id}"
+                        MaskStore.copyById(context, oldMaskId, freshMaskId)
+                        layer.copy(maskId = freshMaskId)
+                    }
+                }
+                LayerCodec.encode(remapped)
+            }
+        }.getOrDefault(project.layersJson)
         val copy = project.copy(
             id = newId,
             photoUri = copiedUri.toString(),
+            layersJson = duplicatedLayersJson,
             favorite = false,
             updatedAt = System.currentTimeMillis(),
         )
@@ -446,25 +501,67 @@ object ProjectStore {
     }
 
     fun remove(context: Context, id: Long): List<Project> {
+        val current = load(context)
+        current.firstOrNull { it.id == id }?.let { removed ->
+            runCatching {
+                LayerCodec.decode(removed.layersJson).forEach { layer ->
+                    layer.maskId?.takeIf { it.isNotBlank() }?.let { MaskStore.deleteById(context, it) }
+                }
+            }
+        }
         MaskStore.delete(context, id)
         AlbumStore.pruneProject(context, id)
-        val next = load(context).filterNot { it.id == id }
+        val next = current.filterNot { it.id == id }
         save(context, next)
         Project.rememberFavorites(next)
         return next
     }
 }
 
-/** Brush masks live beside the photos, one PNG per project id. */
+/** Brush masks live beside the photos, one PNG per project id (plus `layer_<maskId>.png` for per-layer masks). */
 object MaskStore {
     private fun dir(context: Context): File =
         File(context.filesDir, "masks").apply { mkdirs() }
 
     private fun file(context: Context, id: Long): File = File(dir(context), "$id.png")
 
+    private fun layerFile(context: Context, maskId: String): File {
+        val safe = maskId.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        return File(dir(context), "layer_$safe.png")
+    }
+
     fun save(context: Context, id: Long, mask: MaskData) {
+        saveToFile(file(context, id), mask)
+    }
+
+    fun load(context: Context, id: Long): MaskData? = loadFromFile(file(context, id))
+
+    fun saveById(context: Context, maskId: String, mask: MaskData) {
+        if (maskId.isBlank()) return
+        saveToFile(layerFile(context, maskId), mask)
+    }
+
+    fun loadById(context: Context, maskId: String): MaskData? {
+        if (maskId.isBlank()) return null
+        return loadFromFile(layerFile(context, maskId))
+    }
+
+    fun deleteById(context: Context, maskId: String) {
+        if (maskId.isBlank()) return
+        runCatching { layerFile(context, maskId).delete() }
+    }
+
+    fun copyById(context: Context, fromMaskId: String, toMaskId: String) {
+        if (fromMaskId.isBlank() || toMaskId.isBlank()) return
+        runCatching {
+            val src = layerFile(context, fromMaskId)
+            if (src.exists()) src.copyTo(layerFile(context, toMaskId), overwrite = true)
+        }
+    }
+
+    private fun saveToFile(target: File, mask: MaskData) {
         if (!mask.hasContent()) {
-            delete(context, id)
+            runCatching { target.delete() }
             return
         }
         runCatching {
@@ -477,15 +574,14 @@ object MaskStore {
                 px[i] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
             }
             bmp.setPixels(px, 0, w, 0, 0, w, h)
-            file(context, id).outputStream().use {
+            target.outputStream().use {
                 bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
             }
             bmp.recycle()
         }
     }
 
-    fun load(context: Context, id: Long): MaskData? {
-        val f = file(context, id)
+    private fun loadFromFile(f: File): MaskData? {
         if (!f.exists()) return null
         return runCatching {
             val bmp = BitmapFactory.decodeFile(f.absolutePath) ?: return null

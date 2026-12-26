@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- edit latest photo & launcher shortcut -->
+    <string name="v19_shortcut_edit_latest_short">Letztes Foto</string>
+    <string name="v19_shortcut_edit_latest_long">Letztes Foto bearbeiten</string>
+    <string name="v19_home_edit_latest">Letztes Foto</string>
+    <string name="v19_home_edit_latest_hint">Neueste Aufnahme direkt öffnen</string>
+    <string name="v19_edit_latest_empty">Keine Fotos auf dem Gerät gefunden</string>
+    <string name="v19_edit_latest_perm_denied">Fotozugriff erforderlich, um das letzte Foto zu öffnen</string>
+
+    <!-- storage breakdown -->
+    <string name="v19_storage_thumb_cache">Vorschaubild-Cache</string>
+
+    <!-- enhanced batch -->
+    <string name="v19_batch_step_aspect">3 · ZUSCHNITT / FORMAT</string>
+    <string name="v19_batch_aspect_keep">Beibehalten</string>
+    <string name="v19_batch_step_profile">4 · EXPORTPROFIL</string>
+    <string name="v19_batch_step_caption">5 · BESCHRIFTUNG (OPTIONAL)</string>
+    <string name="v19_batch_step_format">6 · FORMAT &amp; QUALITÄT</string>
+    <string name="v19_export_strip_exif">EXIF-Metadaten entfernen</string>
+    <string name="v19_export_strip_exif_hint">Entfernt Kamera- &amp; Objektivdaten beim Export</string>
+    <string name="v19_export_keep_exif_hint">Behält Kameradaten (GPS wird nie exportiert)</string>
+    <string name="v19_batch_succeeded_count">%1$d ok</string>
+    <string name="v19_batch_processing">Exportiere %1$d von %2$d</string>
+
+</resources>

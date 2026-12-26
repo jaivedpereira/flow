@@ -4,6 +4,7 @@
 
 package com.zyon.flow.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -49,10 +51,12 @@ import com.zyon.flow.edit.Hsl
 import com.zyon.flow.edit.HslBand
 import com.zyon.flow.edit.HslShift
 import com.zyon.flow.ui.theme.FlowCream
-import com.zyon.flow.ui.theme.FlowElevated
 import com.zyon.flow.ui.theme.FlowLine
 import com.zyon.flow.ui.theme.FlowText
 import com.zyon.flow.ui.theme.FlowTextDim
+import com.zyon.flow.ui.theme.GlassTint
+import com.zyon.flow.ui.theme.LiquidMotion
+import com.zyon.flow.ui.theme.glassControl
 
 @Composable
 fun HslPanel(
@@ -77,10 +81,15 @@ fun HslPanel(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            items(HslBand.entries.toList(), key = { it.name }) { b ->
+            items(HslBand.entries, key = { it.name }) { b ->
                 val selected = b == band
                 val s = hsl.shiftFor(b)
                 val active = !s.isNeutral
+                val swatchScale by animateFloatAsState(
+                    targetValue = if (selected) 1.08f else 1f,
+                    animationSpec = LiquidMotion.IndicatorSpring,
+                    label = "hslSwatchScale",
+                )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
@@ -90,6 +99,10 @@ fun HslPanel(
                     Box(
                         modifier = Modifier
                             .size(34.dp)
+                            .graphicsLayer {
+                                scaleX = swatchScale
+                                scaleY = swatchScale
+                            }
                             .clip(CircleShape)
                             .background(Color(b.swatch))
                             .border(
@@ -198,11 +211,9 @@ private fun HslRow(label: String, value: Float, onChange: (Float) -> Unit) {
 private fun HslChip(label: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(FlowElevated)
-            .border(1.dp, FlowLine, RoundedCornerShape(8.dp))
+            .glassControl(shape = RoundedCornerShape(999.dp), tint = GlassTint.CONTROL)
             .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         Text(
             text = label,

@@ -11,13 +11,19 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +33,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,8 +47,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -57,14 +62,27 @@ import com.zyon.flow.edit.MaskStore
 import com.zyon.flow.edit.PhotoStore
 import com.zyon.flow.edit.ProjectStore
 import com.zyon.flow.edit.RecipeStore
+import com.zyon.flow.edit.ThumbDiskCache
+import com.zyon.flow.ui.theme.DarkroomAmbientBackdrop
 import com.zyon.flow.ui.theme.FlowAccent
-import com.zyon.flow.ui.theme.FlowBlack
+import com.zyon.flow.ui.theme.FlowCanvas
 import com.zyon.flow.ui.theme.FlowCream
-import com.zyon.flow.ui.theme.FlowElevated
-import com.zyon.flow.ui.theme.FlowLine
-import com.zyon.flow.ui.theme.FlowSurface
+import com.zyon.flow.ui.theme.FlowHeadline
+import com.zyon.flow.ui.theme.FlowLiquidGlassDefaults
+import com.zyon.flow.ui.theme.FlowMono
+import com.zyon.flow.ui.theme.FlowOutline
 import com.zyon.flow.ui.theme.FlowText
 import com.zyon.flow.ui.theme.FlowTextDim
+import com.zyon.flow.ui.theme.GlassTint
+import com.zyon.flow.ui.theme.LiquidGlassIconButton
+import com.zyon.flow.ui.theme.LiquidGlassScope
+import com.zyon.flow.ui.theme.LiquidGlassSurface
+import com.zyon.flow.ui.theme.LiquidMotion
+import com.zyon.flow.ui.theme.glass
+import com.zyon.flow.ui.theme.glassControl
+import com.zyon.flow.ui.theme.rememberLiquidGlassGroup
+import com.zyon.flow.ui.theme.rememberLiquidPressState
+import com.zyon.flow.ui.theme.sizedFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -80,6 +98,7 @@ private data class StorageSummary(
     val masksBytes: Long = 0L,
     val recipesCount: Int = 0,
     val albumsCount: Int = 0,
+    val thumbCacheBytes: Long = 0L,
     val cacheBytes: Long = 0L,
 )
 
@@ -120,86 +139,107 @@ fun AboutScreen(
         }
     }
 
-    Column(
+    LiquidGlassScope(
         modifier = Modifier
             .fillMaxSize()
-            .background(FlowBlack)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .background(FlowCanvas),
     ) {
-        // ---- header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(FlowElevated)
-                    .border(1.dp, FlowLine, CircleShape)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(text = "←", color = FlowText, fontSize = 15.sp)
-            }
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = stringResource(R.string.lib_about_title),
-                color = FlowText,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
+        Box(modifier = Modifier.fillMaxSize()) {
+            DarkroomAmbientBackdrop(intensity = 1.0f)
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
-        ) {
-            Spacer(Modifier.height(14.dp))
-            BrandBlock(version)
-            Spacer(Modifier.height(22.dp))
-            LanguageBlock(
-                selected = activeLanguage,
-                onSelect = { lang ->
-                    activeLanguage = lang
-                    onSelectLanguage(lang)
-                },
-            )
-            Spacer(Modifier.height(18.dp))
-            StorageBlock(
-                summary = storage,
-                statusMessage = cacheMsg,
-                onClearCache = {
-                    scope.launch {
-                        val freed = withContext(Dispatchers.IO) { cleanCacheAndOrphans(context) }
-                        refreshStorage()
-                        cacheMsg = if (freed > 0L) {
-                            context.getString(R.string.lib_storage_cleared, formatBytes(freed))
-                        } else {
-                            context.getString(R.string.lib_storage_already_clean)
+            // ---- Edge-to-edge scrolling editorial cards behind the floating top bar
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+            ) {
+                Spacer(
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .height(78.dp),
+                )
+                BrandBlock(version)
+                Spacer(Modifier.height(22.dp))
+                LanguageBlock(
+                    selected = activeLanguage,
+                    onSelect = { lang ->
+                        activeLanguage = lang
+                        onSelectLanguage(lang)
+                    },
+                )
+                Spacer(Modifier.height(16.dp))
+                StorageBlock(
+                    summary = storage,
+                    statusMessage = cacheMsg,
+                    onClearCache = {
+                        scope.launch {
+                            val freed = withContext(Dispatchers.IO) { cleanCacheAndOrphans(context) }
+                            refreshStorage()
+                            cacheMsg = if (freed > 0L) {
+                                context.getString(R.string.lib_storage_cleared, formatBytes(freed))
+                            } else {
+                                context.getString(R.string.lib_storage_already_clean)
+                            }
                         }
-                    }
-                },
-            )
-            Spacer(Modifier.height(18.dp))
-            WhatItIs()
-            Spacer(Modifier.height(18.dp))
-            TechnicalBlock()
-            Spacer(Modifier.height(18.dp))
-            LinksBlock(
-                onRepo = { open(REPO_URL) },
-                onReleases = { open(RELEASES_URL) },
-            )
-            Spacer(Modifier.height(18.dp))
-            PrivacyBlock()
-            Spacer(Modifier.height(18.dp))
-            Credits()
-            Spacer(Modifier.height(30.dp))
+                    },
+                )
+                Spacer(Modifier.height(16.dp))
+                WhatItIs()
+                Spacer(Modifier.height(16.dp))
+                TechnicalBlock()
+                Spacer(Modifier.height(16.dp))
+                LinksBlock(
+                    onRepo = { open(REPO_URL) },
+                    onReleases = { open(RELEASES_URL) },
+                )
+                Spacer(Modifier.height(16.dp))
+                PrivacyBlock()
+                Spacer(Modifier.height(20.dp))
+                Credits()
+                Spacer(
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .height(34.dp),
+                )
+            }
+
+            // ---- Floating Liquid Glass top bar
+            val topGroup = rememberLiquidGlassGroup(mergeRadius = 16.dp)
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                LiquidGlassIconButton(
+                    onClick = onBack,
+                    size = 44.dp,
+                    group = topGroup,
+                    mergeRadius = 12.dp,
+                ) {
+                    Text(text = "←", color = FlowText, fontSize = 17.sp)
+                }
+                LiquidGlassSurface(
+                    modifier = Modifier.height(44.dp),
+                    cornerRadius = 22.dp,
+                    tint = FlowLiquidGlassDefaults.DockTint,
+                    group = topGroup,
+                    appearance = FlowLiquidGlassDefaults.Appearance.sizedFor(44.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.lib_about_title),
+                        color = FlowCream,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.4.sp,
+                    )
+                }
+            }
         }
     }
 }
@@ -211,35 +251,46 @@ private fun BrandBlock(version: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
-                .size(64.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Color(0xFF06050A))
-                .border(1.dp, FlowLine, RoundedCornerShape(18.dp)),
+                .size(68.dp)
+                .glass(
+                    shape = RoundedCornerShape(18.dp),
+                    tint = GlassTint.CONTROL,
+                    elevation = 12.dp,
+                    rimAlpha = 0.30f,
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            CubeMark(Color(0xFF06050A))
+            CubeMark(FlowCream)
         }
         Spacer(Modifier.height(12.dp))
         Text(
             text = "flow",
-            color = FlowText,
-            fontSize = 26.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp,
+            color = FlowCream,
+            fontFamily = FlowHeadline,
+            fontSize = 28.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.2).sp,
         )
+        Spacer(Modifier.height(3.dp))
         Text(
             text = stringResource(R.string.lib_about_tagline),
             color = FlowTextDim,
-            fontSize = 9.sp,
-            letterSpacing = 1.6.sp,
+            fontSize = 13.sp,
         )
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = version,
-            color = FlowTextDim.copy(alpha = 0.78f),
-            fontSize = 10.sp,
-            letterSpacing = 0.5.sp,
-        )
+        Box(
+            modifier = Modifier
+                .glassControl(shape = CircleShape, tint = GlassTint.CONTROL)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = version,
+                color = FlowTextDim,
+                fontFamily = FlowMono,
+                fontSize = 11.sp,
+                letterSpacing = 0.4.sp,
+            )
+        }
     }
 }
 
@@ -271,39 +322,73 @@ private fun LanguageBlock(
                     } else {
                         lang.nativeName
                     }
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSelected) FlowCream else FlowElevated)
-                            .border(
-                                1.dp,
-                                if (isSelected) FlowCream else FlowLine,
-                                RoundedCornerShape(10.dp),
-                            )
-                            .clickable { onSelect(lang) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (isSelected) Color.Black else FlowText,
-                            fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        )
-                        if (isSelected) {
-                            Text(
-                                text = "✓",
-                                color = Color.Black,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
+                    LanguageGlassPill(
+                        label = label,
+                        selected = isSelected,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onSelect(lang) },
+                    )
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
+        }
+    }
+}
+
+@Composable
+private fun LanguageGlassPill(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val press = rememberLiquidPressState(interactionSource, maxScale = 1.045f)
+    val textColor by animateColorAsState(
+        targetValue = if (selected) FlowCream else FlowText,
+        animationSpec = LiquidMotion.expandSpec(),
+        label = "langTextColor",
+    )
+    val activeBorder by animateColorAsState(
+        targetValue = if (selected) FlowCream.copy(alpha = 0.72f) else Color.Transparent,
+        animationSpec = LiquidMotion.expandSpec(),
+        label = "langBorderColor",
+    )
+
+    Row(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = press.scale
+                scaleY = press.scale
+            }
+            .glassControl(
+                shape = RoundedCornerShape(999.dp),
+                tint = if (selected) GlassTint.ACTIVE else GlassTint.CONTROL,
+                elevation = if (selected) 6.dp else 0.dp,
+            )
+            .border(1.dp, activeBorder, RoundedCornerShape(999.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        if (selected) {
+            Text(
+                text = "✓",
+                color = FlowCream,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+            )
         }
     }
 }
@@ -314,6 +399,9 @@ private fun StorageBlock(
     statusMessage: String?,
     onClearCache: () -> Unit,
 ) {
+    val clearInteraction = remember { MutableInteractionSource() }
+    val clearPress = rememberLiquidPressState(clearInteraction, maxScale = 1.06f)
+
     Card {
         SectionLabel(stringResource(R.string.lib_about_storage_title))
 
@@ -324,6 +412,7 @@ private fun StorageBlock(
             stringResource(R.string.lib_storage_library),
             "${summary.recipesCount} · ${summary.albumsCount}",
         )
+        TechRow(stringResource(R.string.v19_storage_thumb_cache), formatBytes(summary.thumbCacheBytes))
         TechRow(stringResource(R.string.lib_storage_cache), formatBytes(summary.cacheBytes))
 
         Spacer(Modifier.height(12.dp))
@@ -332,25 +421,43 @@ private fun StorageBlock(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                text = statusMessage ?: "",
-                color = FlowCream.copy(alpha = 0.85f),
-                fontSize = 9.sp,
-                modifier = Modifier.weight(1f),
-            )
+            Box(Modifier.weight(1f)) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !statusMessage.isNullOrEmpty(),
+                    enter = fadeIn(tween(LiquidMotion.FastFadeDurationMs)),
+                    exit = fadeOut(tween(LiquidMotion.FastFadeDurationMs)),
+                ) {
+                    Text(
+                        text = statusMessage ?: "",
+                        color = FlowCream.copy(alpha = 0.88f),
+                        fontSize = 10.sp,
+                    )
+                }
+            }
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(FlowElevated)
-                    .border(1.dp, FlowCream.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                    .clickable(onClick = onClearCache)
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .graphicsLayer {
+                        scaleX = clearPress.scale
+                        scaleY = clearPress.scale
+                    }
+                    .glassControl(
+                        shape = RoundedCornerShape(999.dp),
+                        tint = GlassTint.CONTROL,
+                        elevation = 4.dp,
+                    )
+                    .clickable(
+                        interactionSource = clearInteraction,
+                        indication = null,
+                        onClick = onClearCache,
+                    )
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
             ) {
                 Text(
                     text = stringResource(R.string.lib_storage_clear_cache),
                     color = FlowCream,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FlowMono,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
                     letterSpacing = 0.8.sp,
                 )
             }
@@ -426,19 +533,21 @@ private fun TechRow(label: String, value: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp),
+            .padding(vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             text = label,
             color = FlowTextDim,
-            fontSize = 10.sp,
-            modifier = Modifier.width(150.dp),
+            fontSize = 13.sp,
+            modifier = Modifier.weight(1f),
         )
         Text(
             text = value,
             color = FlowText,
-            fontSize = 10.sp,
+            fontFamily = FlowMono,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
         )
     }
@@ -446,7 +555,7 @@ private fun TechRow(label: String, value: String) {
 
 @Composable
 private fun LinksBlock(onRepo: () -> Unit, onReleases: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         LinkRow(
             label = stringResource(R.string.lib_about_source_label),
             detail = "github.com/jaivedpereira/flow",
@@ -462,14 +571,27 @@ private fun LinksBlock(onRepo: () -> Unit, onReleases: () -> Unit) {
 
 @Composable
 private fun LinkRow(label: String, detail: String, onClick: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val press = rememberLiquidPressState(interactionSource, maxScale = 1.03f)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(FlowSurface)
-            .border(1.dp, FlowLine, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(14.dp),
+            .graphicsLayer {
+                scaleX = press.scale
+                scaleY = press.scale
+            }
+            .glass(
+                shape = RoundedCornerShape(16.dp),
+                tint = GlassTint.PANEL,
+                elevation = 6.dp,
+                rimAlpha = 0.24f,
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(15.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -486,7 +608,7 @@ private fun LinkRow(label: String, detail: String, onClick: () -> Unit) {
                 fontSize = 9.sp,
             )
         }
-        Text(text = "↗", color = FlowAccent, fontSize = 13.sp)
+        Text(text = "↗", color = FlowAccent, fontSize = 14.sp)
     }
 }
 
@@ -507,9 +629,10 @@ private fun PrivacyBlock() {
 private fun Credits() {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = "MIT License",
-            color = FlowTextDim,
-            fontSize = 9.sp,
+            text = "GPL v3 License",
+            color = FlowOutline,
+            fontFamily = FlowMono,
+            fontSize = 10.sp,
             letterSpacing = 1.sp,
         )
         Spacer(Modifier.height(4.dp))
@@ -525,18 +648,22 @@ private fun Credits() {
 
 private fun readStorageSummary(context: Context): StorageSummary {
     val projects = ProjectStore.load(context)
+    val thumbBytes = ThumbDiskCache.sizeBytes(context)
+    val totalCacheBytes = dirSize(context.cacheDir)
     return StorageSummary(
         projectsCount = projects.size,
         photosBytes = PhotoStore.folderSize(context),
         masksBytes = MaskStore.folderSize(context),
         recipesCount = RecipeStore.load(context).size,
         albumsCount = AlbumStore.load(context).size,
-        cacheBytes = dirSize(context.cacheDir),
+        thumbCacheBytes = thumbBytes,
+        cacheBytes = (totalCacheBytes - thumbBytes).coerceAtLeast(0L),
     )
 }
 
 private fun cleanCacheAndOrphans(context: Context): Long {
-    var freed = clearDir(context.cacheDir)
+    var freed = ThumbDiskCache.clear(context)
+    freed += clearDir(context.cacheDir)
     val activeUris = ProjectStore.load(context).map { it.photoUri }.toSet()
     freed += PhotoStore.purgeOrphans(context, activeUris)
     return freed
@@ -578,9 +705,12 @@ private fun Card(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(FlowSurface)
-            .border(1.dp, FlowLine, RoundedCornerShape(16.dp))
+            .glass(
+                shape = RoundedCornerShape(18.dp),
+                tint = GlassTint.PANEL,
+                elevation = 8.dp,
+                rimAlpha = 0.24f,
+            )
             .padding(16.dp),
         content = content,
     )
@@ -590,9 +720,10 @@ private fun Card(content: @Composable ColumnScope.() -> Unit) {
 private fun SectionLabel(text: String) {
     Text(
         text = text,
-        color = FlowTextDim,
-        fontSize = 8.sp,
-        letterSpacing = 1.5.sp,
+        color = FlowCream,
+        fontFamily = FlowMono,
+        fontSize = 11.sp,
+        letterSpacing = 1.4.sp,
         fontWeight = FontWeight.Medium,
         modifier = Modifier.padding(bottom = 10.dp),
     )
@@ -607,7 +738,7 @@ private fun SectionLabel(text: String) {
  */
 @Composable
 private fun CubeMark(@Suppress("UNUSED_PARAMETER") tint: Color) {
-    androidx.compose.foundation.Canvas(Modifier.size(30.dp)) {
+    androidx.compose.foundation.Canvas(Modifier.size(32.dp)) {
         val s = size.minDimension
         val u = s / 108f
 
