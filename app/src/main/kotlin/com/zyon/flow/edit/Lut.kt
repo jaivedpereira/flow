@@ -1,7 +1,7 @@
 /**
  * Flow — 3D LUT engine.
  *
- * A LUT is a size^3 cube of RGB triples. Files (.cube / .xray text) list them as
+ * A LUT is a size^3 cube of RGB triples. `.cube` files list them as
  * "r g b" floats, red varying fastest. We sample with trilinear interpolation so
  * a 17^3 cube reads smooth at full resolution.
  */

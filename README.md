@@ -12,7 +12,7 @@ No account. No cloud. No subscription. Zero `INTERNET` permission.
 <br>
 
 [![Release](https://img.shields.io/badge/APK-v1.9-EDE7DC?style=flat-square&logo=android&logoColor=black)](https://github.com/jaivedpereira/flow/releases)
-[![Obtainium](https://img.shields.io/badge/Obtainium-Auto%20Updates-6E40C9?style=flat-square)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/jaivedpereira/flow)
+[![Obtainium](https://img.shields.io/badge/Obtainium-Auto%20Updates-6E40C9?style=flat-square)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.zyon.flow%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fjaivedpereira%2Fflow%22%2C%22author%22%3A%22jaivedpereira%22%2C%22name%22%3A%22Flow%22%7D)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/Compose-1.12-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)

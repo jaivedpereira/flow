@@ -18,13 +18,21 @@ android {
     }
 
     val releaseKeystoreFile = file(System.getenv("FLOW_KEYSTORE_PATH") ?: "keystore/release.keystore")
+    val releaseStorePassword = System.getenv("FLOW_STORE_PASSWORD")
+    val releaseKeyAlias = System.getenv("FLOW_KEY_ALIAS")
+    val releaseKeyPassword = System.getenv("FLOW_KEY_PASSWORD")
+    val hasReleaseSigning =
+        releaseKeystoreFile.exists() &&
+            !releaseStorePassword.isNullOrBlank() &&
+            !releaseKeyAlias.isNullOrBlank() &&
+            !releaseKeyPassword.isNullOrBlank()
 
     signingConfigs {
         create("release") {
             storeFile = releaseKeystoreFile
-            storePassword = System.getenv("FLOW_STORE_PASSWORD") ?: "zyon123"
-            keyAlias = System.getenv("FLOW_KEY_ALIAS") ?: "zyon"
-            keyPassword = System.getenv("FLOW_KEY_PASSWORD") ?: "zyon123"
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
         }
     }
 
@@ -33,7 +41,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false
-            if (releaseKeystoreFile.exists()) {
+            if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
             proguardFiles(
